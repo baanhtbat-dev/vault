@@ -1,8 +1,9 @@
 /**
  * Vercel Serverless Function: GET /api/steam
- * Đồng bộ toàn bộ thư viện game Steam, số giờ chơi và ảnh bìa dọc.
- * Tùy chọn: ?achievements=1 để kiểm tra % thành tựu cho top 15 game chơi nhiều nhất
- * (giới hạn số lượng để tránh timeout của Vercel Hobby plan).
+ * Đồng bộ thư viện game Steam, số giờ chơi, lần chơi gần nhất, ảnh bìa dọc và thành tựu.
+ * Query params:
+ *   - playedOnly=1   : Chỉ lấy các game đã từng chơi (playtime_forever > 0). Mặc định bật (=1).
+ *   - achievements=1 : Kiểm tra số thành tựu đã mở / tổng số cho top 20 game chơi nhiều nhất.
  *
  * Biến môi trường cần cấu hình trên Vercel:
  *   - STEAM_API_KEY : Lấy tại https://steamcommunity.com/dev/apikey
@@ -25,6 +26,8 @@ export default async function handler(req, res) {
     });
   }
 
+  const playedOnly = req.query.playedOnly !== '0';
+
   try {
     const ownedUrl =
       `https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/` +
@@ -40,7 +43,11 @@ export default async function handler(req, res) {
     }
 
     const data = await response.json();
-    const rawGames = data?.response?.games || [];
+    let rawGames = data?.response?.games || [];
+
+    if (playedOnly) {
+      rawGames = rawGames.filter((g) => (g.playtime_forever || 0) > 0);
+    }
 
     // Sắp xếp theo giờ chơi giảm dần
     rawGames.sort((a, b) => (b.playtime_forever || 0) - (a.playtime_forever || 0));
@@ -50,16 +57,19 @@ export default async function handler(req, res) {
       title: g.name,
       playtimeHours: Number(((g.playtime_forever || 0) / 60).toFixed(1)),
       playtimeRecentHours: Number(((g.playtime_2weeks || 0) / 60).toFixed(1)),
-      lastPlayed: g.rtime_last_played || null,
+      lastPlayed: g.rtime_last_played ? new Date(g.rtime_last_played * 1000).toISOString().slice(0, 10) : '',
+      storeUrl: `https://store.steampowered.com/app/${g.appid}/`,
       coverUrl: `https://cdn.cloudflare.steamstatic.com/steam/apps/${g.appid}/library_600x900.jpg`,
       coverFallback: `https://cdn.cloudflare.steamstatic.com/steam/apps/${g.appid}/header.jpg`,
+      achievementUnlocked: null,
+      achievementTotal: null,
       achievementPct: null,
       completed100: false
     }));
 
-    // Tùy chọn kiểm tra % thành tựu cho top 15 game chơi nhiều nhất
+    // Kiểm tra chi tiết thành tựu cho top 20 game chơi nhiều nhất
     if (req.query.achievements === '1') {
-      const top = games.filter((g) => g.playtimeHours > 0).slice(0, 15);
+      const top = games.filter((g) => g.playtimeHours > 0).slice(0, 20);
       await Promise.all(
         top.map(async (game) => {
           try {
@@ -74,20 +84,22 @@ export default async function handler(req, res) {
             const list = achData?.playerstats?.achievements;
             if (Array.isArray(list) && list.length > 0) {
               const unlocked = list.filter((a) => a.achieved === 1).length;
+              game.achievementUnlocked = unlocked;
+              game.achievementTotal = list.length;
               game.achievementPct = Math.round((unlocked / list.length) * 100);
               game.completed100 = unlocked === list.length;
             }
           } catch {
-            // Bỏ qua game không có thành tựu hoặc lỗi riêng lẻ
+            // Bỏ qua game không có thành tựu
           }
         })
       );
     }
 
-    // Cache nhẹ 5 phút trên CDN Vercel để không spam Steam API
-    res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
+    res.setHeader('Cache-Control', 's-maxage=120, stale-while-revalidate=300');
     return res.status(200).json({
       count: games.length,
+      playedOnly,
       syncedAt: new Date().toISOString(),
       games
     });

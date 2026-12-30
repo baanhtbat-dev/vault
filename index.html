@@ -31,6 +31,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -120,8 +121,14 @@
         <button data-tab="roulette" class="nav-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap flex items-center gap-1.5 transition">
           <i data-lucide="dices" class="w-4 h-4"></i><span>Quay chọn</span>
         </button>
+        <button data-tab="replay" class="nav-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap flex items-center gap-1.5 transition">
+          <i data-lucide="sparkles" class="w-4 h-4"></i><span>Replay</span>
+        </button>
+        <button data-tab="radar" class="nav-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap flex items-center gap-1.5 transition">
+          <i data-lucide="radar" class="w-4 h-4"></i><span>Radar</span>
+        </button>
         <button data-tab="stats" class="nav-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap flex items-center gap-1.5 transition">
-          <i data-lucide="database" class="w-4 h-4"></i><span>Thống kê & Firebase</span>
+          <i data-lucide="database" class="w-4 h-4"></i><span>Cài đặt</span>
         </button>
       </nav>
 
@@ -130,7 +137,11 @@
           <span class="w-2 h-2 rounded-full bg-amberc" id="fbDot"></span>
           <span id="fbLabel">Local</span>
         </button>
-        <button id="btnAdd" class="px-3 py-1.5 rounded-lg bg-amberc hover:bg-amber-400 text-void text-xs sm:text-sm font-bold flex items-center gap-1.5 transition shadow-md shadow-amberc/20">
+        <button id="authBtn" class="px-2.5 py-1.5 rounded-lg border border-borderc bg-card hover:border-amberc/50 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition" title="Đăng nhập Google (Admin)">
+          <i data-lucide="user-check" class="w-3.5 h-3.5 text-amberc" id="authBtnIcon"></i>
+          <span id="authBtnLabel" class="hidden sm:inline">Đăng nhập</span>
+        </button>
+        <button id="btnAdd" class="admin-only px-3 py-1.5 rounded-lg bg-amberc hover:bg-amber-400 text-void text-xs sm:text-sm font-bold flex items-center gap-1.5 transition shadow-md shadow-amberc/20">
           <i data-lucide="plus" class="w-4 h-4"></i>
           <span class="hidden sm:inline">Thêm mới</span>
         </button>
@@ -152,6 +163,10 @@
             <i data-lucide="shield" class="w-3.5 h-3.5 text-amberc"></i>
             <span id="spoilerLabel">Spoiler Shield: BẬT</span>
           </button>
+          <button id="bulkDeleteToggle" class="admin-only px-3 py-1.5 rounded-lg border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-xs font-semibold flex items-center gap-1.5 text-red-300 transition">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span id="bulkDeleteToggleLabel">Chọn để xóa</span>
+          </button>
           <div class="flex bg-card border border-borderc rounded-lg p-0.5">
             <button data-type="all" class="type-pill px-3 py-1 rounded-md text-xs font-semibold transition">Tất cả</button>
             <button data-type="game" class="type-pill px-3 py-1 rounded-md text-xs font-semibold transition">Game</button>
@@ -169,8 +184,9 @@
         <div class="flex flex-wrap gap-2">
           <select id="statusFilter" class="bg-card border border-borderc rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-200 focus:outline-none focus:border-amberc/60">
             <option value="all">Mọi trạng thái</option>
-            <option value="completed">Đã phá đảo / Full</option>
+            <option value="completed">Đã hoàn thành / Phá đảo</option>
             <option value="playing">Đang chơi / Đang đọc</option>
+            <option value="played">Đã chơi / Đọc qua</option>
             <option value="backlog">Backlog / Chờ</option>
             <option value="dropped">Tạm dừng / Drop</option>
           </select>
@@ -188,6 +204,19 @@
             <button id="viewGrid" class="p-2 rounded-lg text-slate-300 hover:text-white" title="Dạng lưới"><i data-lucide="grid-2x2" class="w-4 h-4"></i></button>
             <button id="viewList" class="p-2 rounded-lg text-slate-300 hover:text-white" title="Dạng danh sách"><i data-lucide="list" class="w-4 h-4"></i></button>
           </div>
+        </div>
+      </div>
+
+      <!-- Bulk delete bar -->
+      <div id="bulkDeleteBar" class="hidden bg-red-950/50 border border-red-500/40 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="text-xs sm:text-sm font-semibold text-red-200 flex items-center gap-2">
+          <i data-lucide="check-square" class="w-4 h-4 text-red-400"></i>
+          <span id="bulkDeleteCount">Đang chọn 0 mục để xóa (nhấn vào các thẻ bên dưới để chọn)</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="bulkSelectAllBtn" class="px-3 py-1.5 rounded-lg border border-red-400/30 text-xs font-semibold text-red-200 hover:bg-red-500/20">Chọn tất cả đang hiện</button>
+          <button id="bulkCancelBtn" class="px-3 py-1.5 rounded-lg border border-borderc bg-card text-xs font-semibold text-slate-300 hover:text-white">Hủy</button>
+          <button id="bulkConfirmBtn" class="px-3.5 py-1.5 rounded-lg bg-red-500 hover:bg-red-600 text-white text-xs font-extrabold">Xóa các mục đã chọn</button>
         </div>
       </div>
 
@@ -210,10 +239,12 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <div class="flex bg-card border border-borderc rounded-lg p-0.5">
-            <button data-tier-type="all" class="tier-type-pill px-3 py-1 rounded-md text-xs font-semibold transition">Tất cả</button>
             <button data-tier-type="game" class="tier-type-pill px-3 py-1 rounded-md text-xs font-semibold transition">Game</button>
             <button data-tier-type="novel" class="tier-type-pill px-3 py-1 rounded-md text-xs font-semibold transition">Novel</button>
           </div>
+          <button id="tierSelectBtn" class="px-3 py-1.5 rounded-lg border border-amberc/40 bg-amberc/10 hover:bg-amberc/20 text-amberc text-xs font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="list-checks" class="w-3.5 h-3.5"></i><span id="tierSelectLabel">Chọn mục xếp hạng</span>
+          </button>
           <button id="exportTierPng" class="px-3 py-1.5 rounded-lg bg-violetc hover:bg-violet-500 text-white text-xs font-semibold flex items-center gap-1.5 transition">
             <i data-lucide="download" class="w-3.5 h-3.5"></i><span>Xuất ảnh PNG</span>
           </button>
@@ -232,10 +263,12 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <div class="flex bg-card border border-borderc rounded-lg p-0.5">
-            <button data-elo-type="all" class="elo-type-pill px-3 py-1 rounded-md text-xs font-semibold transition">Tất cả</button>
-            <button data-elo-type="game" class="elo-type-pill px-3 py-1 rounded-md text-xs font-semibold transition">Chỉ Game</button>
-            <button data-elo-type="novel" class="elo-type-pill px-3 py-1 rounded-md text-xs font-semibold transition">Chỉ Novel</button>
+            <button data-elo-type="game" class="elo-type-pill px-3 py-1 rounded-md text-xs font-semibold transition">Game</button>
+            <button data-elo-type="novel" class="elo-type-pill px-3 py-1 rounded-md text-xs font-semibold transition">Novel</button>
           </div>
+          <button id="eloSelectBtn" class="px-3 py-1.5 rounded-lg border border-amberc/40 bg-amberc/10 hover:bg-amberc/20 text-amberc text-xs font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="list-checks" class="w-3.5 h-3.5"></i><span id="eloSelectLabel">Chọn mục đấu</span>
+          </button>
           <button id="eloSkipBtn" class="px-3 py-1.5 rounded-lg border border-borderc bg-card hover:bg-slate-800 text-xs font-semibold text-slate-200 flex items-center gap-1.5">
             <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>Đổi cặp
           </button>
@@ -289,6 +322,61 @@
       </div>
     </section>
 
+    <!-- TAB: REPLAY & TIMELINE -->
+    <section id="tab-replay" class="tab-panel hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-2xl font-extrabold text-white">Timeline & Yearly Replay</h2>
+          <p class="text-sm text-slate-400">Tổng kết hành trình cày game & đọc truyện theo từng năm (dựa trên Ngày bắt đầu / Kết thúc và Lần chơi gần nhất).</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="replayYearSelect" class="bg-card border border-borderc rounded-xl px-3 py-1.5 text-xs sm:text-sm text-white font-semibold focus:outline-none focus:border-amberc/60"></select>
+          <select id="replayTypeSelect" class="bg-card border border-borderc rounded-xl px-3 py-1.5 text-xs sm:text-sm text-slate-200 focus:outline-none focus:border-amberc/60">
+            <option value="all">Game + Novel</option>
+            <option value="game">Chỉ Game</option>
+            <option value="novel">Chỉ Novel</option>
+          </select>
+          <button id="exportReplayPng" class="px-3.5 py-1.5 rounded-xl bg-amberc hover:bg-amber-400 text-void text-xs font-extrabold flex items-center gap-1.5 transition">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i><span>Xuất thẻ Replay PNG</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Wrapped-style Replay Card -->
+      <div id="replayCard" class="rounded-3xl border border-amberc/30 p-5 sm:p-7 space-y-6 shadow-2xl" style="background: linear-gradient(135deg, rgba(245,185,66,0.12) 0%, rgba(17,21,31,0.96) 38%, rgba(139,92,246,0.16) 100%);"></div>
+
+      <!-- Monthly Timeline -->
+      <div class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-lg font-extrabold text-white flex items-center gap-2"><i data-lucide="calendar-clock" class="w-5 h-5 text-amberc"></i>Dòng thời gian theo tháng</h3>
+          <span id="timelineHint" class="text-xs text-slate-400"></span>
+        </div>
+        <div id="timelineContainer" class="space-y-4"></div>
+      </div>
+    </section>
+
+    <!-- TAB: RADAR (HYPE / WISHLIST TRACKER) -->
+    <section id="tab-radar" class="tab-panel hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-2xl font-extrabold text-white">Radar — Game & Novel đang hóng</h2>
+          <p class="text-sm text-slate-400">Theo dõi các tựa game 2027, truyện mới sắp ra mắt, đếm ngược ngày phát hành và chuyển thẳng vào Thư viện khi ra mắt.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex bg-card border border-borderc rounded-lg p-0.5">
+            <button data-radar-type="all" class="radar-type-pill px-3 py-1 rounded-md text-xs font-semibold transition">Tất cả</button>
+            <button data-radar-type="game" class="radar-type-pill px-3 py-1 rounded-md text-xs font-semibold transition">Game</button>
+            <button data-radar-type="novel" class="radar-type-pill px-3 py-1 rounded-md text-xs font-semibold transition">Novel</button>
+          </div>
+          <button id="btnAddRadar" class="admin-only px-3.5 py-1.5 rounded-lg bg-amberc hover:bg-amber-400 text-void text-xs font-extrabold flex items-center gap-1.5 transition">
+            <i data-lucide="plus" class="w-4 h-4"></i><span>Thêm vào Radar</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="radarGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
     <!-- TAB: STATS & FIREBASE -->
     <section id="tab-stats" class="tab-panel hidden space-y-6">
       <div>
@@ -311,6 +399,57 @@
         </div>
       </div>
 
+      <!-- Google Auth / Admin Lock Card -->
+      <div class="bg-surface border border-borderc rounded-2xl p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="font-bold text-white flex items-center gap-2">
+              <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
+              Khóa quyền sửa bằng Đăng nhập Google (Admin Lock)
+            </h3>
+            <p class="text-xs text-slate-400 mt-1">
+              Khi bật khóa Admin, người có link Vercel chỉ được <span class="text-white font-semibold">xem</span> — chỉ đúng tài khoản Google của bạn mới thấy nút Thêm / Sửa / Xóa / Đồng bộ Steam.
+            </p>
+          </div>
+          <span id="authLockBadge" class="text-[11px] font-bold px-3 py-1 rounded-full border shrink-0 w-fit">Chưa bật khóa</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3 items-end">
+          <div>
+            <label class="text-[11px] font-semibold text-slate-400 block mb-1">Email Google của Admin (để khóa quyền sửa)</label>
+            <input id="adminEmailInput" type="email" placeholder="vd: emailcuaban@gmail.com" class="w-full bg-card border border-borderc rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-amberc/60" />
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="authPanelLoginBtn" class="px-4 py-2 rounded-xl bg-white hover:bg-slate-200 text-void text-xs font-extrabold flex items-center gap-1.5 transition">
+              <i data-lucide="log-in" class="w-3.5 h-3.5"></i><span>Đăng nhập Google</span>
+            </button>
+            <button id="toggleAdminLockBtn" class="px-4 py-2 rounded-xl bg-amberc hover:bg-amber-400 text-void text-xs font-extrabold transition">
+              Bật khóa Admin
+            </button>
+            <button id="authPanelLogoutBtn" class="hidden px-3.5 py-2 rounded-xl border border-borderc text-slate-300 hover:bg-card text-xs font-semibold">
+              Đăng xuất
+            </button>
+          </div>
+        </div>
+        <div id="authUserInfo" class="text-xs text-slate-400">Trạng thái: Chưa đăng nhập Google.</div>
+
+        <div class="text-[11px] text-slate-400 bg-card border border-borderc rounded-xl p-3 space-y-1.5">
+          <div class="font-semibold text-slate-200">Firestore Security Rules chuẩn (dùng vĩnh viễn, không hết hạn sau 30 ngày):</div>
+          <div class="text-[10px] text-slate-400">1. Vào Firebase Console → <b>Build → Authentication → Sign-in method</b> → bật <b>Google</b> (và thêm domain Vercel vào <i>Settings → Authorized domains</i>).</div>
+          <div class="text-[10px] text-slate-400">2. Vào <b>Firestore → Rules</b>, dán đoạn sau (thay email của bạn) rồi bấm <b>Publish</b>:</div>
+          <pre id="firestoreRulesSnippet" class="font-mono text-[10px] text-emerald-300 overflow-x-auto">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{collection}/{docId} {
+      allow read: if true;
+      allow write: if request.auth != null
+                   &amp;&amp; request.auth.token.email == 'emailcuaban@gmail.com';
+    }
+  }
+}</pre>
+        </div>
+      </div>
+
       <!-- Steam Sync Card (Vercel /api/steam) -->
       <div class="bg-surface border border-borderc rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div class="space-y-1.5 max-w-2xl">
@@ -321,16 +460,28 @@
           <p class="text-xs text-slate-400 leading-relaxed">
             Kéo danh sách game, số giờ chơi và ảnh bìa dọc từ tài khoản Steam của bạn (giữ nguyên Tier, điểm số, ghi chú và Elo đã chấm). Chỉ hoạt động sau khi deploy lên Vercel và cấu hình <code class="text-slate-200 bg-card px-1 rounded">STEAM_API_KEY</code> + <code class="text-slate-200 bg-card px-1 rounded">STEAM_ID</code>.
           </p>
-          <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-1">
-            <input id="steamWithAch" type="checkbox" class="rounded accent-cyanc" checked />
-            <span>Kèm kiểm tra % thành tựu (top 15 game chơi nhiều nhất)</span>
-          </label>
+          <div class="flex flex-col sm:flex-row sm:flex-wrap gap-x-5 gap-y-1.5 pt-1">
+            <label class="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer font-medium">
+              <input id="steamPlayedOnly" type="checkbox" class="rounded accent-amberc" checked />
+              <span>Chỉ đồng bộ game đã từng chơi (&gt; 0 giờ)</span>
+            </label>
+            <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <input id="steamWithAch" type="checkbox" class="rounded accent-cyanc" checked />
+              <span>Kèm tiến độ thành tựu (top 20 game chơi nhiều nhất)</span>
+            </label>
+          </div>
           <div id="steamSyncStatus" class="text-[11px] text-slate-400"></div>
         </div>
-        <button id="steamSyncBtn" class="px-5 py-2.5 rounded-xl bg-cyanc hover:bg-sky-300 text-void text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shrink-0 transition shadow-md shadow-cyanc/20">
-          <i data-lucide="download-cloud" class="w-4 h-4"></i>
-          <span>Đồng bộ từ Steam</span>
-        </button>
+        <div class="flex flex-wrap sm:flex-col gap-2 shrink-0">
+          <button id="steamSyncBtn" class="admin-only px-5 py-2.5 rounded-xl bg-cyanc hover:bg-sky-300 text-void text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition shadow-md shadow-cyanc/20">
+            <i data-lucide="download-cloud" class="w-4 h-4"></i>
+            <span>Đồng bộ từ Steam</span>
+          </button>
+          <button id="clearAllGamesBtn" class="admin-only px-4 py-2 rounded-xl border border-red-500/40 bg-red-500/10 hover:bg-red-500/20 text-red-300 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span>Xóa toàn bộ Game để đồng bộ lại</span>
+          </button>
+        </div>
       </div>
 
       <!-- Firebase & Vercel Config Card -->
@@ -440,8 +591,9 @@ service cloud.firestore {
           <div>
             <label class="text-xs font-semibold text-slate-300 block mb-1">Trạng thái</label>
             <select id="fStatus" class="w-full bg-card border border-borderc rounded-xl px-3 py-2 text-sm text-white">
-              <option value="completed">Đã xong / Full</option>
-              <option value="playing">Đang cày</option>
+              <option value="completed">Đã hoàn thành / Phá đảo</option>
+              <option value="playing">Đang chơi / Đang cày</option>
+              <option value="played">Đã chơi / Đọc qua</option>
               <option value="backlog">Backlog / Chờ</option>
               <option value="dropped">Drop / Tạm dừng</option>
             </select>
@@ -478,6 +630,17 @@ service cloud.firestore {
           </div>
         </div>
 
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label id="fStartLabel" class="text-xs font-semibold text-slate-300 block mb-1">Ngày bắt đầu chơi</label>
+            <input id="fStartDate" type="date" class="w-full bg-card border border-borderc rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amberc/60" />
+          </div>
+          <div>
+            <label id="fEndLabel" class="text-xs font-semibold text-slate-300 block mb-1">Ngày kết thúc / Phá đảo</label>
+            <input id="fEndDate" type="date" class="w-full bg-card border border-borderc rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amberc/60" />
+          </div>
+        </div>
+
         <div class="flex flex-wrap items-center gap-4 text-xs text-slate-300">
           <label class="flex items-center gap-2 cursor-pointer">
             <input id="fCompleted100" type="checkbox" class="rounded accent-amberc" />
@@ -487,6 +650,19 @@ service cloud.firestore {
             <input id="fViSub" type="checkbox" class="rounded accent-cyanc" />
             <span>Có Việt hóa / Bản dịch full</span>
           </label>
+        </div>
+
+        <!-- DETAILED 5-CRITERIA SCORING -->
+        <div class="bg-card/80 border border-borderc rounded-xl p-3.5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <label class="flex items-center gap-2 text-xs font-bold text-amberc cursor-pointer">
+              <input id="fUseCriteria" type="checkbox" class="rounded accent-amberc" />
+              <i data-lucide="sliders" class="w-3.5 h-3.5"></i>
+              <span>Chấm điểm chi tiết theo 5 tiêu chí (tự tính điểm tổng)</span>
+            </label>
+            <span id="fCriteriaPreview" class="text-xs font-extrabold text-amberc hidden">Tổng: 8.0</span>
+          </div>
+          <div id="fCriteriaBox" class="hidden space-y-2.5 pt-1"></div>
         </div>
 
         <!-- AUTO COVER FETCH -->
@@ -537,6 +713,128 @@ service cloud.firestore {
     <div id="detailBody" class="bg-surface border border-borderc rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto animate-pop"></div>
   </div>
 
+  <!-- RANK PICKER MODAL (chọn riêng các Game hoặc Novel để xếp Tier / Elo) -->
+  <div id="rankPickerModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="bg-surface border border-borderc rounded-2xl w-full max-w-lg max-h-[85vh] flex flex-col animate-pop">
+      <div class="p-4 sm:p-5 border-b border-borderc flex items-center justify-between gap-2">
+        <div>
+          <h3 id="pickerTitle" class="text-base sm:text-lg font-extrabold text-white">Chọn tác phẩm xếp hạng</h3>
+          <p id="pickerSubtitle" class="text-xs text-slate-400 mt-0.5">Tick các mục bạn muốn đưa vào bảng xếp hạng riêng này.</p>
+        </div>
+        <button id="closePicker" class="p-1.5 rounded-lg hover:bg-card text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-3 sm:px-5 border-b border-borderc space-y-2.5">
+        <input id="pickerSearch" type="text" placeholder="Lọc nhanh theo tên..." class="w-full bg-card border border-borderc rounded-xl px-3 py-2 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amberc/60" />
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" id="pickerAll" class="px-2.5 py-1 rounded-lg bg-card border border-borderc hover:border-amberc/50 text-[11px] font-semibold text-slate-200">Chọn tất cả</button>
+          <button type="button" id="pickerDone" class="px-2.5 py-1 rounded-lg bg-card border border-borderc hover:border-amberc/50 text-[11px] font-semibold text-amberc">Chỉ đã phá đảo / Full</button>
+          <button type="button" id="pickerPlaying" class="px-2.5 py-1 rounded-lg bg-card border border-borderc hover:border-amberc/50 text-[11px] font-semibold text-cyanc">Đã xong + Đang cày</button>
+          <button type="button" id="pickerNone" class="px-2.5 py-1 rounded-lg bg-card border border-borderc hover:border-red-400/50 text-[11px] font-semibold text-slate-400">Bỏ chọn hết</button>
+        </div>
+      </div>
+      <div id="pickerList" class="p-3 sm:px-5 overflow-y-auto flex-1 space-y-1.5"></div>
+      <div class="p-4 sm:px-5 border-t border-borderc flex items-center justify-between gap-2">
+        <span id="pickerCount" class="text-xs text-slate-400 font-medium">Đã chọn 0 mục</span>
+        <div class="flex items-center gap-2">
+          <button type="button" id="cancelPicker" class="px-3.5 py-2 rounded-xl border border-borderc text-xs font-semibold text-slate-300 hover:bg-card">Hủy</button>
+          <button type="button" id="applyPicker" class="px-4 py-2 rounded-xl bg-amberc hover:bg-amber-400 text-void text-xs font-extrabold">Áp dụng danh sách</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RADAR ADD/EDIT MODAL -->
+  <div id="radarModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="bg-surface border border-borderc rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 animate-pop">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="radarModalTitle" class="text-lg font-extrabold text-white">Thêm vào Radar</h3>
+        <button id="closeRadarModal" class="p-1.5 rounded-lg hover:bg-card text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="radarForm" class="space-y-3.5">
+        <input type="hidden" id="rId" />
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="text-xs font-semibold text-slate-300 block mb-1">Tên Game / Novel đang hóng *</label>
+            <input id="rTitle" required type="text" placeholder="VD: Fable, Crimson Desert..." class="w-full bg-card border border-borderc rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amberc/60" />
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-300 block mb-1">Loại</label>
+            <select id="rType" class="w-full bg-card border border-borderc rounded-xl px-3 py-2 text-sm text-white">
+              <option value="game">Game</option>
+              <option value="novel">Novel</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs font-semibold text-slate-300 block mb-1">Ngày ra mắt (để trống nếu chưa chốt)</label>
+            <input id="rReleaseDate" type="date" class="w-full bg-card border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-300 block mb-1">Nhãn thời gian (nếu chưa rõ ngày)</label>
+            <input id="rWindow" type="text" placeholder="VD: Dự kiến 2027, Q3 2027, TBA" class="w-full bg-card border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="text-xs font-semibold text-slate-300 block mb-1">Độ hóng (1–5)</label>
+            <select id="rHype" class="w-full bg-card border border-borderc rounded-xl px-3 py-2 text-sm text-white">
+              <option value="5">5 🔥 Cực hóng</option>
+              <option value="4">4 🔥 Rất hóng</option>
+              <option value="3">3 🔥 Đáng chú ý</option>
+              <option value="2">2 🔥 Xem review đã</option>
+              <option value="1">1 🔥 Để ý nhẹ</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-300 block mb-1">Trạng thái hóng</label>
+            <select id="rTag" class="w-full bg-card border border-borderc rounded-xl px-3 py-2 text-sm text-white">
+              <option value="Day 1 mua luôn">Day 1 mua luôn</option>
+              <option value="Chờ ra mắt">Chờ ra mắt</option>
+              <option value="Chờ Việt hóa">Chờ Việt hóa</option>
+              <option value="Chờ sale">Chờ sale</option>
+              <option value="Chờ full hãy đọc">Chờ full hãy đọc</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-300 block mb-1">Nền tảng / Nguồn</label>
+            <input id="rPlatform" type="text" placeholder="PC/Steam, Switch..." class="w-full bg-card border border-borderc rounded-xl px-3 py-2 text-sm text-white" />
+          </div>
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-slate-300 block mb-1">Ghi chú (lý do hóng)</label>
+          <textarea id="rNote" rows="2" placeholder="Trailer quá cuốn, đợi xem combat..." class="w-full bg-card border border-borderc rounded-xl px-3 py-2 text-sm text-white"></textarea>
+        </div>
+        <div class="flex items-center justify-between pt-2 border-t border-borderc">
+          <button type="button" id="deleteRadarBtn" class="hidden px-3 py-2 rounded-xl text-xs font-semibold text-red-400 hover:bg-red-500/10">Xóa mục này</button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button type="button" id="cancelRadarModal" class="px-4 py-2 rounded-xl border border-borderc text-xs font-semibold text-slate-300 hover:bg-card">Hủy</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-amberc hover:bg-amber-400 text-void text-xs font-extrabold">Lưu Radar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- IN-PAGE CONFIRM MODAL -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-[55] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="bg-surface border border-borderc rounded-2xl w-full max-w-md p-5 space-y-4 animate-pop">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5 text-red-400"></i>
+        </div>
+        <div>
+          <h3 id="confirmTitle" class="text-base font-extrabold text-white">Xác nhận xóa?</h3>
+          <p id="confirmMessage" class="text-xs text-slate-400 mt-1 leading-relaxed"></p>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-borderc">
+        <button id="confirmCancelBtn" class="px-4 py-2 rounded-xl border border-borderc text-xs font-semibold text-slate-300 hover:bg-card">Hủy</button>
+        <button id="confirmOkBtn" class="px-4 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs font-extrabold">Xác nhận xóa</button>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST -->
   <div id="toast" class="fixed bottom-5 right-5 z-[60] hidden px-4 py-2.5 rounded-xl bg-card border border-amberc/40 text-xs sm:text-sm font-semibold text-white shadow-2xl"></div>
 
@@ -567,6 +865,32 @@ service cloud.firestore {
     const FB_CONFIG_KEY = 'boc_vault_fb_config_v1';
     const ELO_MATCHES_KEY = 'boc_vault_elo_matches_v1';
     const COLLECTION_NAME = 'vault_items';
+    const RADAR_COLLECTION = 'vault_radar';
+    const RADAR_STORAGE_KEY = 'boc_vault_radar_v1';
+    const ADMIN_LOCK_KEY = 'boc_vault_admin_lock_v1';
+    // Điền email Google của bạn vào đây để mặc định khóa quyền sửa trên mọi máy (hoặc bật trong tab Cài đặt)
+    const DEFAULT_ADMIN_EMAIL = '';
+
+    const SEED_RADAR = [
+      {
+        id: 'r-crimson-desert', type: 'game', title: 'Crimson Desert',
+        releaseDate: '', releaseWindow: 'Đang theo dõi', hype: 5,
+        tag: 'Chờ ra mắt', platform: 'PC / Steam',
+        note: 'Action RPG thế giới mở góc nhìn thứ 3, combat và đồ họa cực kỳ hứa hẹn.'
+      },
+      {
+        id: 'r-fable', type: 'game', title: 'Fable',
+        releaseDate: '', releaseWindow: 'Đang theo dõi', hype: 4,
+        tag: 'Chờ Việt hóa', platform: 'PC / Steam',
+        note: 'Fantasy RPG phiêu lưu mới từ Playground Games.'
+      },
+      {
+        id: 'r-dawnwalker', type: 'game', title: 'The Blood of Dawnwalker',
+        releaseDate: '', releaseWindow: 'Đang theo dõi', hype: 5,
+        tag: 'Chờ ra mắt', platform: 'PC / Steam',
+        note: 'Dark fantasy RPG từ đội ngũ cựu đạo diễn The Witcher 3.'
+      }
+    ];
 
     const TIERS = ['S', 'A', 'B', 'C', 'D', 'U'];
     const TIER_META = {
@@ -578,12 +902,56 @@ service cloud.firestore {
       U: { label: '—', bg: 'bg-slate-700', text: 'text-slate-200', desc: 'Chưa xếp hạng' }
     };
 
+    const STATUS_LIST = ['playing', 'completed', 'played', 'backlog', 'dropped'];
     const STATUS_LABEL = {
-      completed: 'Đã xong / Full',
-      playing: 'Đang cày',
+      completed: 'Đã hoàn thành',
+      playing: 'Đang chơi',
+      played: 'Đã chơi qua',
       backlog: 'Backlog / Chờ',
-      dropped: 'Tạm dừng / Drop'
+      dropped: 'Drop / Tạm dừng'
     };
+    const STATUS_LABEL_NOVEL = {
+      completed: 'Đã đọc xong',
+      playing: 'Đang đọc',
+      played: 'Đã đọc qua',
+      backlog: 'Chờ đọc',
+      dropped: 'Drop / Tạm dừng'
+    };
+    function getStatusLabel(item, st) {
+      const code = st || item.status;
+      return item.type === 'novel' ? (STATUS_LABEL_NOVEL[code] || code) : (STATUS_LABEL[code] || code);
+    }
+
+    const CRITERIA_DEF = {
+      game: [
+        { key: 'gameplay', label: 'Gameplay', weight: 0.30 },
+        { key: 'story',    label: 'Cốt truyện', weight: 0.25 },
+        { key: 'visuals',  label: 'Đồ họa / Art', weight: 0.15 },
+        { key: 'audio',    label: 'Âm nhạc', weight: 0.10 },
+        { key: 'fun',      label: 'Độ cuốn', weight: 0.20 }
+      ],
+      novel: [
+        { key: 'world',    label: 'Thế giới quan', weight: 0.25 },
+        { key: 'mc',       label: 'Nhân vật chính (Main)', weight: 0.25 },
+        { key: 'pacing',   label: 'Nhịp truyện', weight: 0.20 },
+        { key: 'side',     label: 'Nhân vật phụ', weight: 0.15 },
+        { key: 'ending',   label: 'Kết truyện / Cao trào', weight: 0.15 }
+      ]
+    };
+
+    function computeWeightedScore(type, criteriaObj) {
+      const defs = CRITERIA_DEF[type] || CRITERIA_DEF.game;
+      let total = 0;
+      let wSum = 0;
+      for (const d of defs) {
+        const v = Number(criteriaObj?.[d.key]);
+        if (!Number.isNaN(v)) {
+          total += v * d.weight;
+          wSum += d.weight;
+        }
+      }
+      return wSum > 0 ? Number((total / wSum).toFixed(1)) : null;
+    }
 
     const GRADIENT_PALETTES = [
       'linear-gradient(155deg,#1e1b4b 0%,#0f172a 55%,#3b0764 100%)',
@@ -595,80 +963,8 @@ service cloud.firestore {
     ];
 
     const SEED_ITEMS = [
-      {
-        id: 'g-elden-ring', type: 'game', title: 'Elden Ring',
-        status: 'completed', tier: 'S', score: 9.8, progress: 160,
-        tags: ['Dark Fantasy', 'Action RPG', 'Open World'], meta: 'PC / Steam',
-        completed100: true, viSub: true, elo: 1280, wins: 0, losses: 0,
-        coverUrl: 'https://cdn.cloudflare.steamstatic.com/steam/apps/1245620/library_600x900.jpg',
-        coverFallback: 'https://cdn.cloudflare.steamstatic.com/steam/apps/1245620/header.jpg',
-        note: 'Thế giới mở tự do bậc nhất, thiết kế boss và art direction đỉnh cao.',
-        spoiler: 'Mình vẫn thấy chuỗi quest Ranni là nhánh kết thúc mãn nhãn nhất.'
-      },
-      {
-        id: 'g-witcher-3', type: 'game', title: 'The Witcher 3: Wild Hunt',
-        status: 'completed', tier: 'S', score: 9.6, progress: 107,
-        tags: ['Dark Fantasy', 'Open World', 'Story Rich'], meta: 'PC / Steam',
-        completed100: true, viSub: true, elo: 1265, wins: 0, losses: 0,
-        coverUrl: 'https://cdn.cloudflare.steamstatic.com/steam/apps/292030/library_600x900.jpg',
-        coverFallback: 'https://cdn.cloudflare.steamstatic.com/steam/apps/292030/header.jpg',
-        note: 'Side quest chất lượng như cốt truyện chính, hai bản DLC quá đỉnh.',
-        spoiler: 'Blood and Wine là lời chia tay hoàn hảo dành cho Geralt ở Toussaint.'
-      },
-      {
-        id: 'g-wukong', type: 'game', title: 'Black Myth: Wukong',
-        status: 'completed', tier: 'A', score: 9.1, progress: null,
-        tags: ['Action RPG', 'Thần thoại'], meta: 'PC / Steam',
-        completed100: false, viSub: true, elo: 1220, wins: 0, losses: 0,
-        coverUrl: 'https://cdn.cloudflare.steamstatic.com/steam/apps/2358720/library_600x900.jpg',
-        coverFallback: 'https://cdn.cloudflare.steamstatic.com/steam/apps/2358720/header.jpg',
-        note: 'Đánh đấm đã tay, hoạt hình cuối mỗi hồi xem nổi da gà.',
-        spoiler: 'Trận Nhị Lang Thần ẩn ở hồi bí mật là đỉnh cao choreography.'
-      },
-      {
-        id: 'g-cyberpunk', type: 'game', title: 'Cyberpunk 2077',
-        status: 'playing', tier: 'A', score: 9.0, progress: null,
-        tags: ['Open World', 'Sci-Fi', 'Story Rich'], meta: 'PC / Steam',
-        completed100: false, viSub: true, elo: 1210, wins: 0, losses: 0,
-        coverUrl: 'https://cdn.cloudflare.steamstatic.com/steam/apps/1091500/library_600x900.jpg',
-        coverFallback: 'https://cdn.cloudflare.steamstatic.com/steam/apps/1091500/header.jpg',
-        note: 'Night City về đêm quá cuốn, chơi bằng gyro aim cực đã.',
-        spoiler: ''
-      },
-      {
-        id: 'g-gow', type: 'game', title: 'God of War (2018)',
-        status: 'playing', tier: 'A', score: 9.0, progress: null,
-        tags: ['Action RPG', 'Thần thoại', 'Story Rich'], meta: 'PC / Steam',
-        completed100: false, viSub: true, elo: 1205, wins: 0, losses: 0,
-        coverUrl: 'https://cdn.cloudflare.steamstatic.com/steam/apps/1593500/library_600x900.jpg',
-        coverFallback: 'https://cdn.cloudflare.steamstatic.com/steam/apps/1593500/header.jpg',
-        note: 'Cảm giác vung rìu Leviathan rất nặng tay, không cắt cảnh one-shot đỉnh.',
-        spoiler: ''
-      },
-      {
-        id: 'g-lies-of-p', type: 'game', title: 'Lies of P',
-        status: 'completed', tier: 'A', score: 8.9, progress: null,
-        tags: ['Dark Fantasy', 'Action RPG'], meta: 'PC / Steam',
-        completed100: false, viSub: false, elo: 1190, wins: 0, losses: 0,
-        coverUrl: 'https://cdn.cloudflare.steamstatic.com/steam/apps/1627720/library_600x900.jpg',
-        coverFallback: 'https://cdn.cloudflare.steamstatic.com/steam/apps/1627720/header.jpg',
-        note: 'Soulslike ngoài FromSoftware làm chuẩn chỉnh nhất, không khí Krat cực sang.',
-        spoiler: ''
-      },
-      {
-        id: 'g-exp33', type: 'game', title: 'Clair Obscur: Expedition 33',
-        status: 'backlog', tier: 'U', score: null, progress: null,
-        tags: ['JRPG', 'Dark Fantasy'], meta: 'PC / Steam',
-        completed100: false, viSub: false, elo: 1180, wins: 0, losses: 0,
-        coverUrl: '', note: 'Đang nằm trong backlog chờ thời gian cày.', spoiler: ''
-      },
-      {
-        id: 'g-p5r', type: 'game', title: 'Persona 5 Royal',
-        status: 'backlog', tier: 'U', score: null, progress: null,
-        tags: ['JRPG', 'Story Rich'], meta: 'PC / Switch',
-        completed100: false, viSub: false, elo: 1180, wins: 0, losses: 0,
-        coverUrl: '', note: 'Nghe đồn nhạc và UI đỉnh nhất dòng JRPG.', spoiler: ''
-      },
+      // Danh sách Game để trống mặc định để bạn đồng bộ sạch từ Steam hoặc tự thêm
+
       {
         id: 'n-lotm', type: 'novel', title: 'Quỷ Bí Chi Chủ',
         status: 'completed', tier: 'S', score: 9.8, progress: 1432,
@@ -756,13 +1052,28 @@ service cloud.firestore {
       search: '',
       viewMode: 'grid',
       spoilerShield: true,
-      tierType: 'all',
-      eloType: 'all',
+      tierType: 'game',
+      eloType: 'game',
+      tierSelected: { game: null, novel: null },
+      eloSelected: { game: null, novel: null },
+      pickerContext: null,
+      pickerDraft: new Set(),
       eloPair: null,
       eloMatches: 0,
       fbDb: null,
       fbConnected: false,
-      draggedId: null
+      draggedId: null,
+      bulkDeleteMode: false,
+      bulkSelected: new Set(),
+      confirmCallback: null,
+      radarItems: [],
+      radarType: 'all',
+      replayYear: String(new Date().getFullYear()),
+      replayType: 'all',
+      fbAuth: null,
+      authUser: null,
+      adminLockEnabled: false,
+      adminEmail: DEFAULT_ADMIN_EMAIL
     };
 
     let tagChartInstance = null;
@@ -805,6 +1116,39 @@ service cloud.firestore {
         .replace(/"/g, '&quot;');
     }
 
+    function fmtDateVN(iso) {
+      if (!iso) return '';
+      const parts = String(iso).split('-');
+      if (parts.length !== 3) return iso;
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
+    function formatDateRange(item) {
+      const s = item.startDate;
+      const e = item.endDate;
+      if (!s && !e) return '';
+      let txt = '';
+      if (s && e) {
+        const d1 = new Date(s + 'T00:00:00');
+        const d2 = new Date(e + 'T00:00:00');
+        const days = Math.max(1, Math.round((d2 - d1) / 86400000) + 1);
+        txt = `${fmtDateVN(s)} → ${fmtDateVN(e)} (${days} ngày)`;
+      } else if (s) {
+        txt = `Bắt đầu: ${fmtDateVN(s)}`;
+      } else {
+        txt = `Hoàn thành: ${fmtDateVN(e)}`;
+      }
+      return txt;
+    }
+
+    function getRankPool(mode, type) {
+      const allOfType = state.items.filter(i => i.type === type);
+      const selectedIds = mode === 'tier' ? state.tierSelected[type] : state.eloSelected[type];
+      if (!Array.isArray(selectedIds)) return allOfType;
+      const set = new Set(selectedIds);
+      return allOfType.filter(i => set.has(i.id));
+    }
+
     function buildCoverHTML(item, sizeClass = 'poster-ratio') {
       const grad = GRADIENT_PALETTES[hashString(item.title || item.id) % GRADIENT_PALETTES.length];
       const badgeColor = item.type === 'game' ? 'text-amberc border-amberc/40 bg-amberc/15' : 'text-violet-300 border-violet-400/40 bg-violet-500/15';
@@ -841,13 +1185,90 @@ service cloud.firestore {
     // =========================================================================
     function loadLocal() {
       const saved = readLS(STORAGE_KEY, null);
-      state.items = Array.isArray(saved) && saved.length > 0 ? saved : JSON.parse(JSON.stringify(SEED_ITEMS));
+      state.items = Array.isArray(saved) ? saved : JSON.parse(JSON.stringify(SEED_ITEMS));
+      const savedRadar = readLS(RADAR_STORAGE_KEY, null);
+      state.radarItems = Array.isArray(savedRadar) ? savedRadar : JSON.parse(JSON.stringify(SEED_RADAR));
       state.eloMatches = readLS(ELO_MATCHES_KEY, 0);
+      const lockCfg = readLS(ADMIN_LOCK_KEY, null);
+      if (DEFAULT_ADMIN_EMAIL) {
+        state.adminEmail = DEFAULT_ADMIN_EMAIL;
+        state.adminLockEnabled = true;
+      } else if (lockCfg) {
+        state.adminEmail = lockCfg.email || '';
+        state.adminLockEnabled = !!lockCfg.enabled;
+      }
     }
 
     function persistLocal() {
       writeLS(STORAGE_KEY, state.items);
+      writeLS(RADAR_STORAGE_KEY, state.radarItems);
       writeLS(ELO_MATCHES_KEY, state.eloMatches);
+    }
+
+    function canEdit() {
+      if (!state.adminLockEnabled || !state.adminEmail) return true;
+      if (!state.authUser || !state.authUser.email) return false;
+      return state.authUser.email.trim().toLowerCase() === state.adminEmail.trim().toLowerCase();
+    }
+
+    function applyEditPermissions() {
+      const editable = canEdit();
+      document.querySelectorAll('.admin-only').forEach(el => {
+        el.classList.toggle('hidden', !editable);
+      });
+      // Update auth header button & panel
+      const authLbl = document.getElementById('authBtnLabel');
+      const authIcon = document.getElementById('authBtnIcon');
+      const lockBadge = document.getElementById('authLockBadge');
+      const userInfo = document.getElementById('authUserInfo');
+      const logoutBtn = document.getElementById('authPanelLogoutBtn');
+      const toggleBtn = document.getElementById('toggleAdminLockBtn');
+      const emailInp = document.getElementById('adminEmailInput');
+      const rulesPre = document.getElementById('firestoreRulesSnippet');
+
+      if (emailInp && document.activeElement !== emailInp && state.adminEmail) {
+        emailInp.value = state.adminEmail;
+      }
+      if (rulesPre) {
+        const em = (state.adminEmail || 'emailcuaban@gmail.com').trim();
+        rulesPre.textContent = `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{collection}/{docId} {
+      allow read: if true;
+      allow write: if request.auth != null
+                   && request.auth.token.email == '${em}';
+    }
+  }
+}`;
+      }
+      if (state.authUser) {
+        if (authLbl) authLbl.textContent = editable ? 'Admin' : state.authUser.displayName?.split(' ')[0] || 'Khách';
+        if (authIcon) authIcon.className = `w-3.5 h-3.5 ${editable ? 'text-emerald-400' : 'text-slate-400'}`;
+        if (userInfo) userInfo.textContent = `Đang đăng nhập: ${state.authUser.email} (${editable ? 'Có quyền chỉnh sửa' : 'Chỉ xem'})`;
+        if (logoutBtn) logoutBtn.classList.remove('hidden');
+      } else {
+        if (authLbl) authLbl.textContent = state.adminLockEnabled ? 'Đăng nhập' : 'Mở tự do';
+        if (authIcon) authIcon.className = `w-3.5 h-3.5 ${state.adminLockEnabled ? 'text-amberc' : 'text-slate-400'}`;
+        if (userInfo) userInfo.textContent = state.adminLockEnabled
+          ? 'Chế độ Chỉ xem — Đăng nhập đúng email Google Admin để chỉnh sửa.'
+          : 'Trạng thái: Chưa đăng nhập Google (hiện đang mở tự do).';
+        if (logoutBtn) logoutBtn.classList.add('hidden');
+      }
+      if (lockBadge) {
+        if (state.adminLockEnabled && state.adminEmail) {
+          lockBadge.textContent = editable ? 'Admin đã mở khóa' : 'Chỉ xem (Đã khóa)';
+          lockBadge.className = editable
+            ? 'text-[11px] font-bold px-3 py-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 shrink-0 w-fit'
+            : 'text-[11px] font-bold px-3 py-1 rounded-full border border-amberc/40 bg-amberc/15 text-amberc shrink-0 w-fit';
+        } else {
+          lockBadge.textContent = 'Chưa bật khóa';
+          lockBadge.className = 'text-[11px] font-bold px-3 py-1 rounded-full border border-borderc bg-card text-slate-400 shrink-0 w-fit';
+        }
+      }
+      if (toggleBtn) {
+        toggleBtn.textContent = state.adminLockEnabled ? 'Tắt khóa Admin' : 'Bật khóa Admin';
+      }
     }
 
     function updateFirebaseStatusUI(connected, labelText) {
@@ -880,17 +1301,34 @@ service cloud.firestore {
         const app = firebase.initializeApp(configObj, appName);
         const db = app.firestore();
         state.fbDb = db;
+        if (typeof app.auth === 'function') {
+          state.fbAuth = app.auth();
+          state.fbAuth.onAuthStateChanged(user => {
+            state.authUser = user || null;
+            applyEditPermissions();
+            if (state.tab === 'radar') renderRadar();
+            if (state.tab === 'tierlist') renderTierList();
+          });
+        }
         writeLS(FB_CONFIG_KEY, configObj);
         updateFirebaseStatusUI(true, 'Đã kết nối: ' + (configObj.projectId || 'Firestore'));
         if (pullRemote) {
           const snap = await db.collection(COLLECTION_NAME).get();
           if (!snap.empty) {
             state.items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-            persistLocal();
-            renderAll();
+          }
+          try {
+            const rSnap = await db.collection(RADAR_COLLECTION).get();
+            if (!rSnap.empty) {
+              state.radarItems = rSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+            }
+          } catch {}
+          persistLocal();
+          renderAll();
+          if (!snap.empty) {
             showToast(`Đã đồng bộ ${state.items.length} mục từ Firestore!`, 'ok');
           } else {
-            showToast('Kết nối thành công! Collection còn trống, bạn có thể nhấn "Đẩy dữ liệu hiện tại lên Cloud".', 'gold');
+            showToast('Kết nối Firestore thành công!', 'gold');
           }
         }
       } catch (err) {
@@ -933,6 +1371,59 @@ service cloud.firestore {
         showToast(`Đã đẩy toàn bộ ${state.items.length} mục lên Firestore!`, 'ok');
       } catch (err) {
         showToast('Đẩy Cloud lỗi: ' + err.message, 'err');
+      }
+    }
+
+    async function saveRadarToCloud(item) {
+      persistLocal();
+      if (!state.fbDb || !state.fbConnected) return;
+      try {
+        await state.fbDb.collection(RADAR_COLLECTION).doc(item.id).set(item, { merge: true });
+      } catch (err) {
+        showToast('Lưu Radar lên Cloud lỗi: ' + err.message, 'err');
+      }
+    }
+
+    async function deleteRadarFromCloud(id) {
+      persistLocal();
+      if (!state.fbDb || !state.fbConnected) return;
+      try {
+        await state.fbDb.collection(RADAR_COLLECTION).doc(id).delete();
+      } catch (err) {
+        showToast('Xóa Radar trên Cloud lỗi: ' + err.message, 'err');
+      }
+    }
+
+    async function signInWithGoogle() {
+      if (!state.fbAuth || typeof firebase === 'undefined' || !firebase.auth) {
+        showToast('Hãy kết nối Firebase trước khi đăng nhập Google nhé!', 'err');
+        return;
+      }
+      try {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        const res = await state.fbAuth.signInWithPopup(provider);
+        state.authUser = res.user;
+        if (!state.adminEmail && res.user?.email) {
+          document.getElementById('adminEmailInput').value = res.user.email;
+        }
+        applyEditPermissions();
+        renderAll();
+        showToast(`Đã đăng nhập: ${res.user.email}`, 'ok');
+      } catch (err) {
+        showToast('Đăng nhập Google lỗi (hãy bật Google Sign-in trong Firebase Auth): ' + (err.message || err), 'err');
+      }
+    }
+
+    async function signOutGoogle() {
+      if (!state.fbAuth) return;
+      try {
+        await state.fbAuth.signOut();
+        state.authUser = null;
+        applyEditPermissions();
+        renderAll();
+        showToast('Đã đăng xuất Google.');
+      } catch (err) {
+        showToast('Đăng xuất lỗi: ' + err.message, 'err');
       }
     }
 
@@ -1008,6 +1499,12 @@ service cloud.firestore {
       });
 
       document.getElementById('spoilerLabel').textContent = `Spoiler Shield: ${state.spoilerShield ? 'BẬT' : 'TẮT'}`;
+      const bulkBar = document.getElementById('bulkDeleteBar');
+      const bulkBtnLbl = document.getElementById('bulkDeleteToggleLabel');
+      if (bulkBar) bulkBar.classList.toggle('hidden', !state.bulkDeleteMode);
+      if (bulkBtnLbl) bulkBtnLbl.textContent = state.bulkDeleteMode ? 'Thoát chọn xóa' : 'Chọn để xóa';
+      const bulkCnt = document.getElementById('bulkDeleteCount');
+      if (bulkCnt) bulkCnt.textContent = `Đã chọn ${state.bulkSelected.size} mục để xóa (nhấn vào từng thẻ để chọn/bỏ chọn)`;
       document.getElementById('viewGrid').className = `p-2 rounded-lg ${state.viewMode === 'grid' ? 'bg-amberc/20 text-amberc' : 'text-slate-400 hover:text-white'}`;
       document.getElementById('viewList').className = `p-2 rounded-lg ${state.viewMode === 'list' ? 'bg-amberc/20 text-amberc' : 'text-slate-400 hover:text-white'}`;
 
@@ -1031,7 +1528,8 @@ service cloud.firestore {
           const tm = TIER_META[item.tier || 'U'];
           const unit = item.type === 'game' ? 'h' : ' ch.';
           return `
-            <article data-id="${esc(item.id)}" class="item-card group bg-card border border-borderc rounded-2xl overflow-hidden cursor-pointer card-hover flex flex-col">
+            <article data-id="${esc(item.id)}" class="item-card group bg-card border rounded-2xl overflow-hidden cursor-pointer card-hover flex flex-col relative ${state.bulkDeleteMode && state.bulkSelected.has(item.id) ? 'border-red-500 ring-2 ring-red-500/60' : 'border-borderc'}">
+              ${state.bulkDeleteMode ? `<div class="absolute top-2 left-2 z-20 w-6 h-6 rounded-md flex items-center justify-center border ${state.bulkSelected.has(item.id) ? 'bg-red-500 border-red-400 text-white' : 'bg-black/75 border-slate-400 text-transparent'}"><i data-lucide="check" class="w-4 h-4"></i></div>` : ''}
               <div class="relative">
                 ${buildCoverHTML(item)}
                 <div class="absolute inset-x-0 top-0 p-2 flex items-start justify-between gap-1 bg-gradient-to-b from-black/75 via-black/25 to-transparent">
@@ -1042,7 +1540,7 @@ service cloud.firestore {
                   </div>
                 </div>
                 <div class="absolute inset-x-0 bottom-0 p-2 pt-8 bg-gradient-to-t from-card via-card/85 to-transparent">
-                  <div class="text-[10px] font-semibold uppercase tracking-wider ${item.type === 'game' ? 'text-amberc' : 'text-violet-300'}">${item.type === 'game' ? 'Game' : 'Novel'} · ${esc(STATUS_LABEL[item.status] || item.status)}</div>
+                  <div class="text-[10px] font-semibold uppercase tracking-wider ${item.type === 'game' ? 'text-amberc' : 'text-violet-300'}">${item.type === 'game' ? 'Game' : 'Novel'} · ${esc(getStatusLabel(item))}</div>
                 </div>
               </div>
               <div class="p-3 pt-1 flex-1 flex flex-col justify-between gap-2">
@@ -1066,7 +1564,8 @@ service cloud.firestore {
           const tm = TIER_META[item.tier || 'U'];
           const unit = item.type === 'game' ? 'h' : ' ch.';
           return `
-            <article data-id="${esc(item.id)}" class="item-card bg-card border border-borderc hover:border-amberc/40 rounded-xl p-3 flex items-center gap-3 cursor-pointer transition">
+            <article data-id="${esc(item.id)}" class="item-card bg-card border rounded-xl p-3 flex items-center gap-3 cursor-pointer transition ${state.bulkDeleteMode && state.bulkSelected.has(item.id) ? 'border-red-500 bg-red-950/25' : 'border-borderc hover:border-amberc/40'}">
+              ${state.bulkDeleteMode ? `<div class="w-5 h-5 rounded flex items-center justify-center border shrink-0 ${state.bulkSelected.has(item.id) ? 'bg-red-500 border-red-400 text-white' : 'bg-surface border-slate-500 text-transparent'}"><i data-lucide="check" class="w-3.5 h-3.5"></i></div>` : ''}
               <div class="w-11 shrink-0 rounded-lg overflow-hidden border border-borderc">${buildCoverHTML(item)}</div>
               <div class="flex-1 min-w-0">
                 <div class="flex items-center gap-2">
@@ -1097,7 +1596,10 @@ service cloud.firestore {
         }`;
       });
 
-      const filtered = state.items.filter(i => state.tierType === 'all' || i.type === state.tierType);
+      const allOfType = state.items.filter(i => i.type === state.tierType);
+      const filtered = getRankPool('tier', state.tierType);
+      const tLbl = document.getElementById('tierSelectLabel');
+      if (tLbl) tLbl.textContent = `Chọn ${state.tierType === 'game' ? 'game' : 'novel'} (${filtered.length}/${allOfType.length})`;
       const board = document.getElementById('tierBoard');
       board.innerHTML = TIERS.map(t => {
         const tm = TIER_META[t];
@@ -1138,6 +1640,7 @@ service cloud.firestore {
           zone.classList.remove('tier-drop-over');
           const id = state.draggedId;
           const newTier = zone.dataset.tier;
+          if (!canEdit()) { showToast('Đang ở chế độ Chỉ xem — hãy đăng nhập Admin để sửa.', 'err'); return; }
           const item = state.items.find(x => x.id === id);
           if (item && item.tier !== newTier) {
             item.tier = newTier;
@@ -1152,7 +1655,7 @@ service cloud.firestore {
 
     // Export Tier List as crisp PNG canvas
     function exportTierListPng() {
-      const filtered = state.items.filter(i => state.tierType === 'all' || i.type === state.tierType);
+      const filtered = getRankPool('tier', state.tierType);
       const canvas = document.createElement('canvas');
       const W = 1200;
       const rowH = 120;
@@ -1210,7 +1713,7 @@ service cloud.firestore {
     // RENDER: ELO 1v1
     // =========================================================================
     function pickEloPair() {
-      const pool = state.items.filter(i => state.eloType === 'all' || i.type === state.eloType);
+      const pool = getRankPool('elo', state.eloType);
       if (pool.length < 2) { state.eloPair = null; return; }
       const i = Math.floor(Math.random() * pool.length);
       let j = Math.floor(Math.random() * pool.length);
@@ -1247,7 +1750,10 @@ service cloud.firestore {
       });
       if (!state.eloPair) pickEloPair();
       const arena = document.getElementById('eloArena');
-      const pool = state.items.filter(i => state.eloType === 'all' || i.type === state.eloType);
+      const allOfType = state.items.filter(i => i.type === state.eloType);
+      const pool = getRankPool('elo', state.eloType);
+      const eLbl = document.getElementById('eloSelectLabel');
+      if (eLbl) eLbl.textContent = `Chọn ${state.eloType === 'game' ? 'game' : 'novel'} (${pool.length}/${allOfType.length})`;
       if (!state.eloPair || pool.length < 2) {
         arena.innerHTML = `<div class="col-span-3 text-center py-10 text-slate-400 bg-surface rounded-2xl border border-borderc">Cần ít nhất 2 tác phẩm để bắt đầu đấu trường 1v1.</div>`;
       } else {
@@ -1430,39 +1936,113 @@ service cloud.firestore {
     // =========================================================================
     // MODALS: DETAIL & ADD/EDIT + AUTO COVER SEARCH
     // =========================================================================
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      state.confirmCallback = onConfirm;
+      document.getElementById('confirmModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
     function openDetailModal(id) {
       const item = state.items.find(x => x.id === id);
       if (!item) return;
       const tm = TIER_META[item.tier || 'U'];
-      const unit = item.type === 'game' ? ' giờ chơi' : ' chương';
+      const isGame = item.type === 'game';
+      const unit = isGame ? ' giờ' : ' chương';
+      const storeUrl = item.storeUrl || (item.steamAppId ? `https://store.steampowered.com/app/${item.steamAppId}/` : '');
+      const dateStr = formatDateRange(item);
+      const hasAch = item.achievementPct != null;
       const body = document.getElementById('detailBody');
       body.innerHTML = `
         <div class="p-5 sm:p-6 space-y-4">
           <div class="flex items-start gap-4">
-            <div class="w-24 sm:w-28 rounded-xl overflow-hidden border border-borderc shrink-0">${buildCoverHTML(item)}</div>
+            <div class="w-24 sm:w-28 rounded-xl overflow-hidden border border-borderc shrink-0 shadow-lg">${buildCoverHTML(item)}</div>
             <div class="flex-1 min-w-0">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${item.type === 'game' ? 'text-amberc border-amberc/30 bg-amberc/10' : 'text-violet-300 border-violet-400/30 bg-violet-500/10'}">${item.type === 'game' ? 'GAME' : 'NOVEL'}</span>
-                <button id="dClose" class="p-1 rounded-lg text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${isGame ? 'text-amberc border-amberc/30 bg-amberc/10' : 'text-violet-300 border-violet-400/30 bg-violet-500/10'}">${isGame ? 'GAME' : 'NOVEL'}</span>
+                  <span class="px-2 py-0.5 rounded text-[10px] font-extrabold ${tm.bg} ${tm.text}">Tier ${tm.label}</span>
+                  ${item.completed100 ? `<span class="px-2 py-0.5 rounded bg-amberc/15 text-amberc border border-amberc/30 text-[10px] font-bold">${isGame ? '100% Thành tựu' : 'Đã đọc lại'}</span>` : ''}
+                  ${item.viSub ? `<span class="px-2 py-0.5 rounded bg-cyanc/15 text-cyanc border border-cyanc/30 text-[10px] font-bold">Việt hóa</span>` : ''}
+                </div>
+                <button id="dClose" class="p-1 rounded-lg text-slate-400 hover:text-white shrink-0"><i data-lucide="x" class="w-5 h-5"></i></button>
               </div>
               <h3 class="text-xl font-extrabold text-white mt-2 leading-tight">${esc(item.title)}</h3>
-              <div class="text-xs text-slate-400 mt-1">${esc(STATUS_LABEL[item.status])} · ${esc(item.meta || '—')}</div>
-              <div class="flex flex-wrap items-center gap-2 mt-3 text-xs">
-                <span class="px-2 py-0.5 rounded font-extrabold ${tm.bg} ${tm.text}">Tier ${tm.label}</span>
-                ${item.score != null ? `<span class="px-2 py-0.5 rounded bg-card border border-borderc font-bold text-amberc">${Number(item.score).toFixed(1)} / 10</span>` : ''}
-                <span class="px-2 py-0.5 rounded bg-card border border-borderc font-mono text-cyanc">Elo ${item.elo || 1200}</span>
-                ${item.progress ? `<span class="px-2 py-0.5 rounded bg-card border border-borderc text-slate-200">${item.progress}${unit}</span>` : ''}
-                ${item.completed100 ? `<span class="px-2 py-0.5 rounded bg-amberc/15 text-amberc border border-amberc/30 font-bold">${item.type === 'game' ? '100% Thành tựu' : 'Đã đọc lại'}</span>` : ''}
-                ${item.viSub ? `<span class="px-2 py-0.5 rounded bg-cyanc/15 text-cyanc border border-cyanc/30 font-bold">Việt hóa</span>` : ''}
-              </div>
+              <div class="text-xs text-slate-400 mt-1">${esc(getStatusLabel(item))} · ${esc(item.meta || 'Chưa rõ nền tảng')}</div>
+              ${storeUrl ? `<a href="${esc(storeUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 mt-2.5 text-xs font-semibold text-cyanc hover:text-sky-300"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Mở trang Steam Store</a>` : ''}
             </div>
           </div>
+
+          <!-- Thông số chi tiết -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div class="bg-card border border-borderc rounded-xl p-3">
+              <div class="text-[10px] text-slate-400 uppercase font-semibold">${isGame ? 'Tổng giờ chơi' : 'Tiến độ đọc'}</div>
+              <div class="text-sm font-extrabold text-white mt-0.5">${item.progress != null ? item.progress + unit : 'Chưa nhập'}</div>
+              ${item.playtimeRecentHours > 0 ? `<div class="text-[10px] text-cyanc mt-0.5">2 tuần qua: ${item.playtimeRecentHours}h</div>` : ''}
+            </div>
+            <div class="bg-card border border-borderc rounded-xl p-3">
+              <div class="text-[10px] text-slate-400 uppercase font-semibold">Điểm cá nhân</div>
+              <div class="text-sm font-extrabold text-amberc mt-0.5">${item.score != null ? Number(item.score).toFixed(1) + ' / 10' : 'Chưa chấm'}</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">${TIER_META[item.tier || 'U'].desc}</div>
+            </div>
+            <div class="bg-card border border-borderc rounded-xl p-3">
+              <div class="text-[10px] text-slate-400 uppercase font-semibold">Elo 1v1</div>
+              <div class="text-sm font-extrabold font-mono text-cyanc mt-0.5">${item.elo || 1200}</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">Thắng ${item.wins || 0} · Thua ${item.losses || 0}</div>
+            </div>
+            <div class="bg-card border border-borderc rounded-xl p-3">
+              <div class="text-[10px] text-slate-400 uppercase font-semibold">${isGame ? 'Lần chơi gần nhất' : 'Cập nhật'}</div>
+              <div class="text-sm font-extrabold text-slate-200 mt-0.5">${item.lastPlayed ? fmtDateVN(item.lastPlayed) : (item.endDate ? fmtDateVN(item.endDate) : '—')}</div>
+              ${item.steamAppId ? `<div class="text-[10px] text-slate-500 mt-0.5">AppID: ${item.steamAppId}</div>` : ''}
+            </div>
+          </div>
+
+          ${hasAch ? `
+            <div class="bg-card border border-borderc rounded-xl p-3.5 space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold text-slate-200 flex items-center gap-1.5"><i data-lucide="award" class="w-4 h-4 text-amberc"></i>Tiến độ thành tựu Steam</span>
+                <span class="font-extrabold ${item.completed100 ? 'text-amberc' : 'text-cyanc'}">${item.achievementUnlocked != null && item.achievementTotal != null ? `${item.achievementUnlocked}/${item.achievementTotal} (${item.achievementPct}%)` : `${item.achievementPct}%`}</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-surface overflow-hidden">
+                <div class="h-full rounded-full ${item.completed100 ? 'bg-amberc' : 'bg-cyanc'}" style="width:${Math.min(100, item.achievementPct)}%"></div>
+              </div>
+            </div>` : ''}
+
+          ${dateStr ? `<div class="flex items-center gap-2 text-xs text-slate-200 bg-card border border-borderc rounded-xl px-3.5 py-2.5"><i data-lucide="calendar" class="w-4 h-4 text-amberc shrink-0"></i><span>${esc(dateStr)}</span></div>` : ''}
+
+          ${item.criteria ? (() => {
+            const defs = CRITERIA_DEF[item.type] || CRITERIA_DEF.game;
+            const rows = defs.map(d => {
+              const val = Number(item.criteria[d.key] ?? 0);
+              const pct = Math.min(100, Math.max(0, val * 10));
+              const barColor = val >= 9 ? 'bg-amberc' : val >= 7.5 ? 'bg-cyanc' : val >= 6 ? 'bg-violet-400' : 'bg-slate-400';
+              return `
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-slate-300 font-medium">${esc(d.label)} <span class="text-[10px] text-slate-500">(${Math.round(d.weight*100)}%)</span></span>
+                    <span class="font-extrabold text-white font-mono">${val.toFixed(1)}</span>
+                  </div>
+                  <div class="w-full h-1.5 rounded-full bg-surface overflow-hidden">
+                    <div class="h-full rounded-full ${barColor}" style="width:${pct}%"></div>
+                  </div>
+                </div>`;
+            }).join('');
+            return `
+              <div class="bg-card border border-borderc rounded-xl p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-bold text-amberc uppercase flex items-center gap-1.5"><i data-lucide="sliders" class="w-3.5 h-3.5"></i>Bảng điểm chi tiết (5 tiêu chí)</span>
+                  <span class="text-xs font-extrabold text-amberc">${item.score != null ? Number(item.score).toFixed(1) + ' / 10' : ''}</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2">${rows}</div>
+              </div>`;
+          })() : ''}
 
           ${(item.tags || []).length ? `<div class="flex flex-wrap gap-1.5">${item.tags.map(t => `<span class="text-xs px-2.5 py-1 rounded-lg bg-card border border-borderc text-slate-300"># ${esc(t)}</span>`).join('')}</div>` : ''}
 
           <div class="bg-card border border-borderc rounded-xl p-3.5">
-            <div class="text-[11px] font-bold text-slate-400 uppercase mb-1">Cảm nhận ngắn</div>
-            <p class="text-sm text-slate-200 leading-relaxed">${esc(item.note || 'Chưa có ghi chú.')}</p>
+            <div class="text-[11px] font-bold text-slate-400 uppercase mb-1">Cảm nhận ngắn / Ghi chú</div>
+            <p class="text-sm text-slate-200 leading-relaxed">${esc(item.note || 'Chưa có ghi chú. Bấm Chỉnh sửa để thêm cảm nhận hoặc ngày bắt đầu/kết thúc.')}</p>
           </div>
 
           ${item.spoiler ? `
@@ -1471,12 +2051,27 @@ service cloud.firestore {
               <p class="text-sm text-slate-200 leading-relaxed ${state.spoilerShield ? 'spoiler-blur' : ''}">${esc(item.spoiler)}</p>
             </div>` : ''}
 
-          <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-borderc">
+          <div class="${canEdit() ? '' : 'hidden '}pt-2 border-t border-borderc/70 space-y-2">
+            <div class="text-[11px] font-semibold text-slate-400">Đổi trạng thái 1 chạm:</div>
+            <div class="flex flex-wrap gap-1.5">
+              ${STATUS_LIST.map(st => {
+                const active = item.status === st;
+                return `<button data-qs="${st}" class="quick-status px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                  active ? 'bg-amberc text-void border-amberc' : 'bg-card border-borderc text-slate-300 hover:border-amberc/60 hover:text-white'
+                }">${esc(getStatusLabel(item, st))}</button>`;
+              }).join('')}
+            </div>
+          </div>
+
+          <div class="${canEdit() ? '' : 'hidden '}flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-borderc">
             <div class="flex items-center gap-1">
-              <span class="text-[11px] text-slate-400 mr-1">Đổi nhanh Tier:</span>
+              <span class="text-[11px] text-slate-400 mr-1">Đổi Tier:</span>
               ${TIERS.map(t => `<button data-qt="${t}" class="quick-tier w-7 h-7 rounded-lg text-xs font-extrabold transition ${item.tier === t ? `${TIER_META[t].bg} ${TIER_META[t].text}` : 'bg-card border border-borderc text-slate-300 hover:border-amberc'}">${TIER_META[t].label}</button>`).join('')}
             </div>
-            <button id="dEdit" class="px-4 py-2 rounded-xl bg-amberc hover:bg-amber-400 text-void text-xs font-extrabold flex items-center gap-1.5"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Chỉnh sửa</button>
+            <div class="flex items-center gap-2">
+              <button id="dDelete" class="px-3 py-2 rounded-xl border border-red-500/40 bg-red-500/10 hover:bg-red-500/20 text-red-300 text-xs font-bold flex items-center gap-1.5"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Xóa</button>
+              <button id="dEdit" class="px-4 py-2 rounded-xl bg-amberc hover:bg-amber-400 text-void text-xs font-extrabold flex items-center gap-1.5"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Chỉnh sửa</button>
+            </div>
           </div>
         </div>`;
 
@@ -1486,6 +2081,28 @@ service cloud.firestore {
       body.querySelector('#dEdit').addEventListener('click', () => {
         document.getElementById('detailModal').classList.add('hidden');
         openItemModal(item);
+      });
+      body.querySelector('#dDelete').addEventListener('click', () => {
+        openConfirmModal(
+          `Xóa "${item.title}"?`,
+          'Mục này sẽ bị xóa khỏi danh sách và khỏi Firebase Firestore (nếu đang kết nối).',
+          async () => {
+            state.items = state.items.filter(x => x.id !== item.id);
+            await deleteItemFromCloud(item.id);
+            document.getElementById('detailModal').classList.add('hidden');
+            renderAll();
+            showToast(`Đã xóa "${item.title}".`);
+          }
+        );
+      });
+      body.querySelectorAll('.quick-status').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          item.status = btn.dataset.qs;
+          await saveItemToCloud(item);
+          showToast(`Đã đổi "${item.title}" sang ${getStatusLabel(item, item.status)}`, 'ok');
+          openDetailModal(item.id);
+          renderAll();
+        });
       });
       body.querySelectorAll('.quick-tier').forEach(btn => {
         btn.addEventListener('click', async () => {
@@ -1502,6 +2119,61 @@ service cloud.firestore {
       const isGame = document.getElementById('fType').value === 'game';
       document.getElementById('fProgressLabel').textContent = isGame ? 'Số giờ chơi' : 'Số chương';
       document.getElementById('fMetaLabel').textContent = isGame ? 'Nền tảng (PC/Steam, Switch...)' : 'Nguồn / Trạng thái full';
+      document.getElementById('fStartLabel').textContent = isGame ? 'Ngày bắt đầu chơi' : 'Ngày bắt đầu đọc';
+      document.getElementById('fEndLabel').textContent = isGame ? 'Ngày kết thúc / Phá đảo' : 'Ngày đọc xong';
+      renderCriteriaSliders();
+    }
+
+    function renderCriteriaSliders(existingCriteria = null) {
+      const type = document.getElementById('fType').value;
+      const defs = CRITERIA_DEF[type] || CRITERIA_DEF.game;
+      const box = document.getElementById('fCriteriaBox');
+      const useEl = document.getElementById('fUseCriteria');
+      const prevEl = document.getElementById('fCriteriaPreview');
+      const enabled = useEl.checked;
+      box.classList.toggle('hidden', !enabled);
+      prevEl.classList.toggle('hidden', !enabled);
+
+      // Preserve current values if switching or editing
+      const currentVals = {};
+      if (existingCriteria) {
+        Object.assign(currentVals, existingCriteria);
+      } else {
+        box.querySelectorAll('input[data-ckey]').forEach(inp => {
+          currentVals[inp.dataset.ckey] = Number(inp.value);
+        });
+      }
+
+      box.innerHTML = defs.map(d => {
+        const val = currentVals[d.key] != null ? Number(currentVals[d.key]) : 8.0;
+        return `
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-slate-200 font-medium">${esc(d.label)} <span class="text-[10px] text-slate-500">(${Math.round(d.weight*100)}%)</span></span>
+              <span data-cval="${d.key}" class="font-mono font-extrabold text-amberc">${val.toFixed(1)}</span>
+            </div>
+            <input type="range" min="0" max="10" step="0.5" value="${val}" data-ckey="${d.key}" class="w-full accent-amberc cursor-pointer" />
+          </div>`;
+      }).join('');
+
+      const recalc = () => {
+        const obj = {};
+        box.querySelectorAll('input[data-ckey]').forEach(inp => {
+          const v = Number(inp.value);
+          obj[inp.dataset.ckey] = v;
+          const lbl = box.querySelector(`[data-cval="${inp.dataset.ckey}"]`);
+          if (lbl) lbl.textContent = v.toFixed(1);
+        });
+        if (useEl.checked) {
+          const avg = computeWeightedScore(type, obj);
+          if (avg != null) {
+            document.getElementById('fScore').value = avg;
+            prevEl.textContent = `Tổng tự tính: ${avg.toFixed(1)}`;
+          }
+        }
+      };
+      box.querySelectorAll('input[data-ckey]').forEach(inp => inp.addEventListener('input', recalc));
+      if (enabled) recalc();
     }
 
     function updateCoverPreview(url) {
@@ -1524,6 +2196,8 @@ service cloud.firestore {
       document.getElementById('fProgress').value = item && item.progress != null ? item.progress : '';
       document.getElementById('fTags').value = item ? (item.tags || []).join(', ') : '';
       document.getElementById('fMeta').value = item ? (item.meta || '') : '';
+      document.getElementById('fStartDate').value = item ? (item.startDate || '') : '';
+      document.getElementById('fEndDate').value = item ? (item.endDate || '') : '';
       document.getElementById('fCompleted100').checked = !!(item && item.completed100);
       document.getElementById('fViSub').checked = !!(item && item.viSub);
       document.getElementById('fCoverUrl').value = item ? (item.coverUrl || '') : '';
@@ -1533,7 +2207,10 @@ service cloud.firestore {
       document.getElementById('fNote').value = item ? (item.note || '') : '';
       document.getElementById('fSpoiler').value = item ? (item.spoiler || '') : '';
       document.getElementById('deleteItemBtn').classList.toggle('hidden', !item);
+      const hasCrit = !!(item && item.criteria);
+      document.getElementById('fUseCriteria').checked = hasCrit;
       updateModalLabels();
+      if (hasCrit) renderCriteriaSliders(item.criteria);
       updateCoverPreview(item ? item.coverUrl : '');
       document.getElementById('itemModal').classList.remove('hidden');
       lucide.createIcons();
@@ -1631,10 +2308,11 @@ service cloud.firestore {
       const btn = document.getElementById('steamSyncBtn');
       const statusEl = document.getElementById('steamSyncStatus');
       const withAch = document.getElementById('steamWithAch')?.checked ? '1' : '0';
+      const playedOnly = document.getElementById('steamPlayedOnly')?.checked ? '1' : '0';
       if (btn) btn.disabled = true;
       if (statusEl) statusEl.textContent = 'Đang kết nối tới /api/steam...';
       try {
-        const res = await fetch(`/api/steam?achievements=${withAch}`);
+        const res = await fetch(`/api/steam?playedOnly=${playedOnly}&achievements=${withAch}`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
         const steamGames = data.games || [];
@@ -1652,8 +2330,16 @@ service cloud.firestore {
           if (existing) {
             existing.steamAppId = sg.appid;
             if (sg.playtimeHours > 0) existing.progress = sg.playtimeHours;
+            existing.playtimeRecentHours = sg.playtimeRecentHours || 0;
+            if (sg.lastPlayed) existing.lastPlayed = sg.lastPlayed;
+            if (sg.storeUrl) existing.storeUrl = sg.storeUrl;
             if (!existing.coverUrl) existing.coverUrl = sg.coverUrl;
             existing.coverFallback = sg.coverFallback;
+            if (sg.achievementPct != null) {
+              existing.achievementUnlocked = sg.achievementUnlocked;
+              existing.achievementTotal = sg.achievementTotal;
+              existing.achievementPct = sg.achievementPct;
+            }
             if (sg.completed100) existing.completed100 = true;
             if (!existing.meta) existing.meta = 'PC / Steam';
             await saveItemToCloud(existing);
@@ -1664,12 +2350,20 @@ service cloud.firestore {
               steamAppId: sg.appid,
               type: 'game',
               title: sg.title,
-              status: sg.playtimeHours >= 2 ? 'playing' : 'backlog',
+              status: sg.completed100 ? 'completed' : (sg.playtimeHours >= 1 ? 'playing' : 'backlog'),
               tier: 'U',
               score: null,
               progress: sg.playtimeHours > 0 ? sg.playtimeHours : null,
+              playtimeRecentHours: sg.playtimeRecentHours || 0,
+              lastPlayed: sg.lastPlayed || '',
+              storeUrl: sg.storeUrl || `https://store.steampowered.com/app/${sg.appid}/`,
+              startDate: '',
+              endDate: '',
               tags: ['Steam'],
               meta: 'PC / Steam',
+              achievementUnlocked: sg.achievementUnlocked,
+              achievementTotal: sg.achievementTotal,
+              achievementPct: sg.achievementPct,
               completed100: !!sg.completed100,
               viSub: false,
               elo: 1200,
@@ -1677,7 +2371,7 @@ service cloud.firestore {
               losses: 0,
               coverUrl: sg.coverUrl,
               coverFallback: sg.coverFallback,
-              note: sg.achievementPct != null ? `Thành tựu Steam: ${sg.achievementPct}%` : '',
+              note: '',
               spoiler: ''
             };
             state.items.push(newItem);
@@ -1687,16 +2381,437 @@ service cloud.firestore {
         }
         persistLocal();
         renderAll();
-        const msg = `Đồng bộ xong: thêm mới ${added} game, cập nhật ${updated} game.`;
+        const msg = `Đồng bộ xong (${playedOnly === '1' ? 'chỉ game đã chơi' : 'tất cả game'}): thêm mới ${added}, cập nhật ${updated} game.`;
         if (statusEl) statusEl.textContent = msg;
         showToast(msg, 'ok');
       } catch (err) {
-        const errMsg = `Chưa đồng bộ được (${err.message}). Hãy kiểm tra đã deploy lên Vercel và thêm STEAM_API_KEY + STEAM_ID chưa.`;
+        const errMsg = `Chưa đồng bộ được (${err.message}). Kiểm tra lại STEAM_API_KEY, STEAM_ID và Steam Privacy (Game details: Public).`;
         if (statusEl) statusEl.textContent = errMsg;
         showToast(errMsg, 'err');
       } finally {
         if (btn) btn.disabled = false;
       }
+    }
+
+    async function clearAllGames() {
+      const games = state.items.filter(i => i.type === 'game');
+      if (games.length === 0) {
+        showToast('Hiện không có game nào để xóa.');
+        return;
+      }
+      openConfirmModal(
+        `Xóa toàn bộ ${games.length} game?`,
+        'Tất cả game hiện có (bao gồm cả trên Firebase Firestore nếu đang kết nối) sẽ bị xóa để bạn bấm Đồng bộ từ Steam sạch sẽ từ đầu. Danh sách Novel được giữ nguyên.',
+        async () => {
+          for (const g of games) {
+            await deleteItemFromCloud(g.id);
+          }
+          state.items = state.items.filter(i => i.type !== 'game');
+          state.tierSelected.game = null;
+          state.eloSelected.game = null;
+          state.eloPair = null;
+          persistLocal();
+          renderAll();
+          showToast(`Đã xóa sạch ${games.length} game! Giờ bạn có thể bấm "Đồng bộ từ Steam".`, 'ok');
+        }
+      );
+    }
+
+    function openRankPicker(mode) {
+      const type = mode === 'tier' ? state.tierType : state.eloType;
+      state.pickerContext = { mode, type };
+      const allOfType = state.items.filter(i => i.type === type);
+      const currentPool = getRankPool(mode, type);
+      state.pickerDraft = new Set(currentPool.map(i => i.id));
+      document.getElementById('pickerTitle').textContent =
+        `Chọn ${type === 'game' ? 'Game' : 'Novel'} để xếp ${mode === 'tier' ? 'Tier List' : 'Elo 1v1'}`;
+      document.getElementById('pickerSearch').value = '';
+      renderPickerList();
+      document.getElementById('rankPickerModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function renderPickerList() {
+      if (!state.pickerContext) return;
+      const { type } = state.pickerContext;
+      const q = (document.getElementById('pickerSearch').value || '').trim().toLowerCase();
+      const allOfType = state.items.filter(i => i.type === type);
+      const visible = allOfType.filter(i => !q || i.title.toLowerCase().includes(q));
+      const box = document.getElementById('pickerList');
+      if (visible.length === 0) {
+        box.innerHTML = `<div class="text-center text-xs text-slate-500 py-6">Không tìm thấy mục nào.</div>`;
+      } else {
+        box.innerHTML = visible.map(it => {
+          const checked = state.pickerDraft.has(it.id);
+          return `
+            <label class="flex items-center gap-3 p-2 rounded-xl border cursor-pointer transition ${checked ? 'bg-amberc/10 border-amberc/40' : 'bg-card border-borderc hover:border-slate-600'}">
+              <input type="checkbox" data-pid="${esc(it.id)}" class="picker-cb rounded accent-amberc w-4 h-4 shrink-0" ${checked ? 'checked' : ''} />
+              <div class="flex-1 min-w-0">
+                <div class="text-xs sm:text-sm font-bold text-white truncate">${esc(it.title)}</div>
+                <div class="text-[11px] text-slate-400 truncate">${esc(STATUS_LABEL[it.status] || it.status)}${it.endDate ? ' · Xong ' + fmtDateVN(it.endDate) : ''}</div>
+              </div>
+              <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded ${TIER_META[it.tier || 'U'].bg} ${TIER_META[it.tier || 'U'].text}">${TIER_META[it.tier || 'U'].label}</span>
+            </label>`;
+        }).join('');
+        box.querySelectorAll('.picker-cb').forEach(cb => {
+          cb.addEventListener('change', () => {
+            if (cb.checked) state.pickerDraft.add(cb.dataset.pid);
+            else state.pickerDraft.delete(cb.dataset.pid);
+            document.getElementById('pickerCount').textContent = `Đã chọn ${state.pickerDraft.size} / ${allOfType.length} mục`;
+          });
+        });
+      }
+      document.getElementById('pickerCount').textContent = `Đã chọn ${state.pickerDraft.size} / ${allOfType.length} mục`;
+    }
+
+    // =========================================================================
+    // RENDER: REPLAY & TIMELINE
+    // =========================================================================
+    function getItemAnchorDate(item) {
+      return item.endDate || item.startDate || item.lastPlayed || '';
+    }
+
+    function renderReplay() {
+      // Build year options dynamically
+      const yearSet = new Set([String(new Date().getFullYear())]);
+      state.items.forEach(it => {
+        const d = getItemAnchorDate(it);
+        if (d && d.length >= 4) yearSet.add(d.slice(0, 4));
+      });
+      const years = Array.from(yearSet).sort((a, b) => b.localeCompare(a));
+      const ySel = document.getElementById('replayYearSelect');
+      if (ySel) {
+        ySel.innerHTML = years.map(y => `<option value="${y}">Năm ${y}</option>`).join('') + `<option value="all">Tất cả các năm</option>`;
+        if (state.replayYear !== 'all' && !years.includes(state.replayYear)) state.replayYear = years[0];
+        ySel.value = state.replayYear;
+      }
+
+      const pool = state.items.filter(it => {
+        if (state.replayType !== 'all' && it.type !== state.replayType) return false;
+        if (state.replayYear === 'all') return true;
+        const d = getItemAnchorDate(it);
+        return d && d.startsWith(state.replayYear);
+      });
+
+      const games = pool.filter(i => i.type === 'game');
+      const novels = pool.filter(i => i.type === 'novel');
+      const totalHours = Number(games.reduce((acc, g) => acc + (Number(g.progress) || 0), 0).toFixed(1));
+      const totalChaps = novels.reduce((acc, n) => acc + (Number(n.progress) || 0), 0);
+      const completedCount = pool.filter(i => i.status === 'completed').length;
+
+      // Top genre
+      const tagMap = {};
+      pool.forEach(it => (it.tags || []).forEach(t => { if (t !== 'Steam') tagMap[t] = (tagMap[t] || 0) + 1; }));
+      const topTag = Object.entries(tagMap).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Đa thể loại';
+
+      // Top 3 highest scored
+      const top3 = [...pool]
+        .filter(i => i.score != null)
+        .sort((a, b) => Number(b.score) - Number(a.score))
+        .slice(0, 3);
+
+      // Longest game / novel
+      const longestGame = [...games].sort((a, b) => (Number(b.progress) || 0) - (Number(a.progress) || 0))[0];
+      const longestNovel = [...novels].sort((a, b) => (Number(b.progress) || 0) - (Number(a.progress) || 0))[0];
+
+      const titleYear = state.replayYear === 'all' ? 'ALL-TIME' : state.replayYear;
+      document.getElementById('replayCard').innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-white/10 pb-4">
+          <div>
+            <div class="text-[11px] font-extrabold uppercase tracking-[0.2em] text-amberc">VAULT REPLAY · ${esc(titleYear)}</div>
+            <h3 class="text-2xl sm:text-3xl font-black text-white mt-1">Hành trình giải trí ${state.replayYear === 'all' ? 'tổng hợp' : 'năm ' + state.replayYear}</h3>
+          </div>
+          <div class="text-xs font-semibold px-3 py-1 rounded-full bg-white/10 text-amberc w-fit">Gu nổi bật: ${esc(topTag)}</div>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-black/35 border border-white/10 rounded-2xl p-4">
+            <div class="text-[11px] text-slate-400">Tác phẩm ghi nhận</div>
+            <div class="text-2xl font-black text-white mt-1">${pool.length}</div>
+            <div class="text-[11px] text-amberc mt-0.5">${games.length} Game · ${novels.length} Novel</div>
+          </div>
+          <div class="bg-black/35 border border-white/10 rounded-2xl p-4">
+            <div class="text-[11px] text-slate-400">Đã hoàn thành / Phá đảo</div>
+            <div class="text-2xl font-black text-emerald-400 mt-1">${completedCount}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">Tác phẩm trọn vẹn</div>
+          </div>
+          <div class="bg-black/35 border border-white/10 rounded-2xl p-4">
+            <div class="text-[11px] text-slate-400">Tổng giờ chơi</div>
+            <div class="text-2xl font-black text-amberc mt-1">${totalHours}h</div>
+            <div class="text-[11px] text-slate-400 mt-0.5 truncate">${longestGame && longestGame.progress ? 'Lâu nhất: ' + esc(longestGame.title) : 'Chưa có số giờ'}</div>
+          </div>
+          <div class="bg-black/35 border border-white/10 rounded-2xl p-4">
+            <div class="text-[11px] text-slate-400">Tổng chương Novel</div>
+            <div class="text-2xl font-black text-violet-300 mt-1">${totalChaps.toLocaleString('vi-VN')}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5 truncate">${longestNovel && longestNovel.progress ? 'Dài nhất: ' + esc(longestNovel.title) : 'Chưa nhập số chương'}</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-3">Top 3 điểm cao nhất</div>
+          ${top3.length ? `
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              ${top3.map((it, idx) => `
+                <button data-rid="${esc(it.id)}" class="replay-open bg-black/35 hover:bg-black/55 border border-white/10 hover:border-amberc/50 rounded-2xl p-3 flex items-center gap-3 text-left transition">
+                  <div class="text-lg font-black ${idx === 0 ? 'text-amberc' : idx === 1 ? 'text-slate-200' : 'text-amber-700'} w-6 text-center">#${idx + 1}</div>
+                  <div class="w-11 rounded-lg overflow-hidden shrink-0">${buildCoverHTML(it)}</div>
+                  <div class="min-w-0 flex-1">
+                    <div class="text-xs sm:text-sm font-bold text-white truncate">${esc(it.title)}</div>
+                    <div class="text-[11px] text-amberc font-extrabold mt-0.5">${Number(it.score).toFixed(1)} / 10 · Tier ${TIER_META[it.tier || 'U'].label}</div>
+                  </div>
+                </button>`).join('')}
+            </div>` : `<div class="text-xs text-slate-400 bg-black/25 rounded-xl p-4">Chưa có tác phẩm nào được chấm điểm trong giai đoạn này. Bấm vào game/novel để chấm điểm 5 tiêu chí nhé!</div>`}
+        </div>`;
+
+      // Monthly timeline
+      const dated = pool.filter(it => getItemAnchorDate(it));
+      document.getElementById('timelineHint').textContent = `${dated.length} tác phẩm có mốc ngày`;
+      const groups = {};
+      dated.forEach(it => {
+        const d = getItemAnchorDate(it);
+        const ym = d.slice(0, 7); // YYYY-MM
+        if (!groups[ym]) groups[ym] = [];
+        groups[ym].push(it);
+      });
+      const sortedMonths = Object.keys(groups).sort((a, b) => b.localeCompare(a));
+      const tl = document.getElementById('timelineContainer');
+      if (sortedMonths.length === 0) {
+        tl.innerHTML = `<div class="bg-surface border border-borderc border-dashed rounded-2xl p-8 text-center text-sm text-slate-400">Chưa có mục nào ghi nhận ngày trong lựa chọn này. Hãy mở một Game/Novel → <b>Chỉnh sửa</b> → điền <b>Ngày bắt đầu / Ngày kết thúc</b> (hoặc Đồng bộ từ Steam để tự lấy Lần chơi gần nhất).</div>`;
+      } else {
+        tl.innerHTML = sortedMonths.map(ym => {
+          const [y, m] = ym.split('-');
+          const rows = groups[ym].sort((a, b) => getItemAnchorDate(b).localeCompare(getItemAnchorDate(a)));
+          return `
+            <div class="bg-surface border border-borderc rounded-2xl p-4 space-y-3">
+              <div class="flex items-center justify-between border-b border-borderc/80 pb-2">
+                <div class="font-extrabold text-amberc text-sm">Tháng ${Number(m)} / ${y}</div>
+                <span class="text-[11px] text-slate-400">${rows.length} tác phẩm</span>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                ${rows.map(it => `
+                  <button data-rid="${esc(it.id)}" class="replay-open flex items-center gap-3 p-2.5 rounded-xl bg-card border border-borderc hover:border-amberc/50 text-left transition">
+                    <div class="w-10 rounded-lg overflow-hidden shrink-0">${buildCoverHTML(it)}</div>
+                    <div class="min-w-0 flex-1">
+                      <div class="text-xs sm:text-sm font-bold text-white truncate">${esc(it.title)}</div>
+                      <div class="text-[11px] text-slate-400 truncate mt-0.5">${esc(getStatusLabel(it))}${formatDateRange(it) ? ' · ' + esc(formatDateRange(it)) : (it.lastPlayed ? ' · Chơi gần nhất ' + fmtDateVN(it.lastPlayed) : '')}</div>
+                    </div>
+                    <div class="text-right shrink-0">
+                      <div class="text-xs font-extrabold text-amberc">${it.score != null ? Number(it.score).toFixed(1) : '—'}</div>
+                      <div class="text-[10px] text-slate-400">${it.progress ? it.progress + (it.type === 'game' ? 'h' : ' ch.') : ''}</div>
+                    </div>
+                  </button>`).join('')}
+              </div>
+            </div>`;
+        }).join('');
+      }
+
+      document.querySelectorAll('.replay-open').forEach(btn => {
+        btn.addEventListener('click', () => openDetailModal(btn.dataset.rid));
+      });
+    }
+
+    function exportReplayPng() {
+      const pool = state.items.filter(it => {
+        if (state.replayType !== 'all' && it.type !== state.replayType) return false;
+        if (state.replayYear === 'all') return true;
+        const d = getItemAnchorDate(it);
+        return d && d.startsWith(state.replayYear);
+      });
+      const games = pool.filter(i => i.type === 'game');
+      const novels = pool.filter(i => i.type === 'novel');
+      const totalHours = Number(games.reduce((acc, g) => acc + (Number(g.progress) || 0), 0).toFixed(1));
+      const totalChaps = novels.reduce((acc, n) => acc + (Number(n.progress) || 0), 0);
+      const top3 = [...pool].filter(i => i.score != null).sort((a, b) => Number(b.score) - Number(a.score)).slice(0, 3);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 1080;
+      canvas.height = 1350;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 1080, 1350);
+      grad.addColorStop(0, '#131827');
+      grad.addColorStop(0.5, '#090b10');
+      grad.addColorStop(1, '#23133b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 1080, 1350);
+
+      ctx.fillStyle = '#f5b942';
+      ctx.font = '800 32px Inter, sans-serif';
+      ctx.fillText(`VAULT REPLAY · ${state.replayYear === 'all' ? 'ALL-TIME' : state.replayYear}`, 72, 110);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 58px Inter, sans-serif';
+      ctx.fillText('TỔNG KẾT HÀNH TRÌNH', 72, 188);
+
+      const stats = [
+        ['TỔNG TÁC PHẨM', `${pool.length} (${games.length}G · ${novels.length}N)`, '#ffffff'],
+        ['TỔNG GIỜ CHƠI', `${totalHours} giờ`, '#f5b942'],
+        ['TỔNG CHƯƠNG NOVEL', `${totalChaps.toLocaleString('vi-VN')} chương`, '#a78bfa'],
+        ['ĐÃ HOÀN THÀNH', `${pool.filter(i => i.status === 'completed').length} tác phẩm`, '#34d399']
+      ];
+      stats.forEach((st, idx) => {
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        const x = 72 + col * 484;
+        const y = 250 + row * 190;
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fillRect(x, y, 452, 156);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '700 22px Inter, sans-serif';
+        ctx.fillText(st[0], x + 28, y + 52);
+        ctx.fillStyle = st[2];
+        ctx.font = '900 44px Inter, sans-serif';
+        ctx.fillText(st[1], x + 28, y + 118);
+      });
+
+      ctx.fillStyle = '#f5b942';
+      ctx.font = '800 28px Inter, sans-serif';
+      ctx.fillText('TOP ĐIỂM CAO NHẤT', 72, 700);
+      top3.forEach((it, idx) => {
+        const y = 740 + idx * 145;
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fillRect(72, y, 936, 120);
+        ctx.fillStyle = idx === 0 ? '#f5b942' : '#e2e8f0';
+        ctx.font = '900 44px Inter, sans-serif';
+        ctx.fillText(`#${idx + 1}`, 104, y + 76);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 32px Inter, sans-serif';
+        const t = it.title.length > 32 ? it.title.slice(0, 30) + '…' : it.title;
+        ctx.fillText(t, 195, y + 58);
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = '700 24px Inter, sans-serif';
+        ctx.fillText(`${Number(it.score).toFixed(1)} / 10  ·  Tier ${TIER_META[it.tier || 'U'].label}`, 195, y + 96);
+      });
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 22px Inter, sans-serif';
+      ctx.fillText('VAULT — Game & Novel Archive', 72, 1290);
+
+      const a = document.createElement('a');
+      a.download = `vault-replay-${state.replayYear}.png`;
+      a.href = canvas.toDataURL('image/png');
+      a.click();
+      showToast('Đã xuất thẻ Replay PNG!', 'ok');
+    }
+
+    // =========================================================================
+    // RENDER: RADAR (HYPE / WISHLIST TRACKER)
+    // =========================================================================
+    function formatCountdown(releaseDate, releaseWindow) {
+      if (!releaseDate) return { label: releaseWindow || 'TBA', tone: 'text-slate-300 bg-surface border-borderc' };
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const target = new Date(releaseDate + 'T00:00:00');
+      const diff = Math.round((target - today) / 86400000);
+      if (diff > 0) return { label: `Còn ${diff} ngày (${fmtDateVN(releaseDate)})`, tone: 'text-amberc bg-amberc/15 border-amberc/40' };
+      if (diff === 0) return { label: `RA MẮT HÔM NAY!`, tone: 'text-emerald-300 bg-emerald-500/20 border-emerald-400/50' };
+      return { label: `Đã ra mắt (${fmtDateVN(releaseDate)})`, tone: 'text-cyanc bg-cyanc/15 border-cyanc/40' };
+    }
+
+    function renderRadar() {
+      document.querySelectorAll('.radar-type-pill').forEach(b => {
+        const active = b.dataset.radarType === state.radarType;
+        b.className = `radar-type-pill px-3 py-1 rounded-md text-xs font-semibold transition ${
+          active ? 'bg-amberc text-void' : 'text-slate-400 hover:text-white'
+        }`;
+      });
+      const list = state.radarItems
+        .filter(r => state.radarType === 'all' || r.type === state.radarType)
+        .sort((a, b) => (b.hype || 3) - (a.hype || 3));
+
+      const grid = document.getElementById('radarGrid');
+      const editable = canEdit();
+      if (list.length === 0) {
+        grid.innerHTML = `<div class="col-span-full bg-surface border border-borderc border-dashed rounded-2xl p-12 text-center text-sm text-slate-400">Chưa có game hoặc novel nào trong Radar. Bấm <b>+ Thêm vào Radar</b> để theo dõi!</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map(r => {
+        const cd = formatCountdown(r.releaseDate, r.releaseWindow);
+        const fires = '🔥'.repeat(Math.min(5, Math.max(1, Number(r.hype) || 3)));
+        return `
+          <div class="bg-card border border-borderc hover:border-amberc/40 rounded-2xl p-4 flex flex-col justify-between gap-3 transition">
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${r.type === 'game' ? 'text-amberc border-amberc/30 bg-amberc/10' : 'text-violet-300 border-violet-400/30 bg-violet-500/10'}">${r.type === 'game' ? 'GAME' : 'NOVEL'}</span>
+                <span class="text-xs" title="Độ hóng ${r.hype}/5">${fires}</span>
+              </div>
+              <div>
+                <h3 class="text-base font-extrabold text-white leading-snug">${esc(r.title)}</h3>
+                <div class="text-xs text-slate-400 mt-0.5">${esc(r.platform || '—')}</div>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-lg border ${cd.tone}">${esc(cd.label)}</span>
+                <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-lg bg-surface border border-borderc text-slate-300">${esc(r.tag || 'Chờ ra mắt')}</span>
+              </div>
+              ${r.note ? `<p class="text-xs text-slate-300 leading-relaxed">${esc(r.note)}</p>` : ''}
+            </div>
+            ${editable ? `
+              <div class="flex items-center justify-between gap-2 pt-3 border-t border-borderc/80">
+                <button data-promote="${esc(r.id)}" class="radar-promote px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold flex items-center gap-1">
+                  <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>Chuyển vào Thư viện
+                </button>
+                <button data-redit="${esc(r.id)}" class="radar-edit px-2.5 py-1.5 rounded-lg border border-borderc bg-surface hover:border-amberc text-xs font-semibold text-slate-300">Sửa</button>
+              </div>` : ''}
+          </div>`;
+      }).join('');
+
+      grid.querySelectorAll('.radar-edit').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = state.radarItems.find(x => x.id === btn.dataset.redit);
+          if (item) openRadarModal(item);
+        });
+      });
+      grid.querySelectorAll('.radar-promote').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const r = state.radarItems.find(x => x.id === btn.dataset.promote);
+          if (!r) return;
+          const newItem = {
+            id: 'item-' + Date.now(),
+            type: r.type,
+            title: r.title,
+            status: 'backlog',
+            tier: 'U',
+            score: null,
+            criteria: null,
+            progress: null,
+            tags: [],
+            meta: r.platform || '',
+            startDate: '',
+            endDate: '',
+            completed100: false,
+            viSub: false,
+            coverUrl: '',
+            note: r.note || '',
+            spoiler: '',
+            elo: 1200,
+            wins: 0,
+            losses: 0
+          };
+          state.items.unshift(newItem);
+          state.radarItems = state.radarItems.filter(x => x.id !== r.id);
+          await saveItemToCloud(newItem);
+          await deleteRadarFromCloud(r.id);
+          renderAll();
+          showToast(`Đã chuyển "${r.title}" vào Thư viện (Backlog)!`, 'ok');
+        });
+      });
+      lucide.createIcons();
+    }
+
+    function openRadarModal(item = null) {
+      document.getElementById('radarModalTitle').textContent = item ? 'Chỉnh sửa mục Radar' : 'Thêm Game / Novel đang hóng';
+      document.getElementById('rId').value = item ? item.id : '';
+      document.getElementById('rTitle').value = item ? item.title : '';
+      document.getElementById('rType').value = item ? item.type : 'game';
+      document.getElementById('rReleaseDate').value = item ? (item.releaseDate || '') : '';
+      document.getElementById('rWindow').value = item ? (item.releaseWindow || '') : '';
+      document.getElementById('rHype').value = item ? String(item.hype || 4) : '4';
+      document.getElementById('rTag').value = item ? (item.tag || 'Chờ ra mắt') : 'Chờ ra mắt';
+      document.getElementById('rPlatform').value = item ? (item.platform || '') : '';
+      document.getElementById('rNote').value = item ? (item.note || '') : '';
+      document.getElementById('deleteRadarBtn').classList.toggle('hidden', !item);
+      document.getElementById('radarModal').classList.remove('hidden');
+      lucide.createIcons();
     }
 
     function renderAll() {
@@ -1705,7 +2820,10 @@ service cloud.firestore {
       if (state.tab === 'library') renderLibrary();
       if (state.tab === 'tierlist') renderTierList();
       if (state.tab === 'elo') renderElo();
+      if (state.tab === 'replay') renderReplay();
+      if (state.tab === 'radar') renderRadar();
       if (state.tab === 'stats') renderStats();
+      applyEditPermissions();
       lucide.createIcons();
     }
 
@@ -1740,11 +2858,75 @@ service cloud.firestore {
         showToast(`Spoiler Shield: ${state.spoilerShield ? 'ĐÃ BẬT' : 'ĐÃ TẮT'}`);
       });
 
-      // Delegated click for library cards
+      // Delegated click for library cards (open detail or toggle bulk delete selection)
       const handleCardClick = e => {
         const card = e.target.closest('.item-card');
-        if (card) openDetailModal(card.dataset.id);
+        if (!card) return;
+        const id = card.dataset.id;
+        if (state.bulkDeleteMode) {
+          if (state.bulkSelected.has(id)) state.bulkSelected.delete(id);
+          else state.bulkSelected.add(id);
+          renderLibrary();
+          lucide.createIcons();
+        } else {
+          openDetailModal(id);
+        }
       };
+
+      // Bulk delete controls
+      document.getElementById('bulkDeleteToggle').addEventListener('click', () => {
+        state.bulkDeleteMode = !state.bulkDeleteMode;
+        if (!state.bulkDeleteMode) state.bulkSelected.clear();
+        renderLibrary();
+        lucide.createIcons();
+      });
+      document.getElementById('bulkCancelBtn').addEventListener('click', () => {
+        state.bulkDeleteMode = false;
+        state.bulkSelected.clear();
+        renderLibrary();
+        lucide.createIcons();
+      });
+      document.getElementById('bulkSelectAllBtn').addEventListener('click', () => {
+        getFilteredItems().forEach(it => state.bulkSelected.add(it.id));
+        renderLibrary();
+        lucide.createIcons();
+      });
+      document.getElementById('bulkConfirmBtn').addEventListener('click', () => {
+        const ids = Array.from(state.bulkSelected);
+        if (ids.length === 0) { showToast('Bạn chưa chọn mục nào để xóa!', 'err'); return; }
+        openConfirmModal(
+          `Xóa ${ids.length} mục đã chọn?`,
+          'Các mục này sẽ bị xóa khỏi thư viện và khỏi Firebase Firestore.',
+          async () => {
+            const set = new Set(ids);
+            for (const id of ids) await deleteItemFromCloud(id);
+            state.items = state.items.filter(x => !set.has(x.id));
+            state.bulkSelected.clear();
+            state.bulkDeleteMode = false;
+            persistLocal();
+            renderAll();
+            showToast(`Đã xóa ${ids.length} mục!`, 'ok');
+          }
+        );
+      });
+
+      // Confirm modal controls
+      document.getElementById('confirmCancelBtn').addEventListener('click', () => {
+        document.getElementById('confirmModal').classList.add('hidden');
+        state.confirmCallback = null;
+      });
+      document.getElementById('confirmModal').addEventListener('click', e => {
+        if (e.target.id === 'confirmModal') {
+          document.getElementById('confirmModal').classList.add('hidden');
+          state.confirmCallback = null;
+        }
+      });
+      document.getElementById('confirmOkBtn').addEventListener('click', async () => {
+        const cb = state.confirmCallback;
+        document.getElementById('confirmModal').classList.add('hidden');
+        state.confirmCallback = null;
+        if (typeof cb === 'function') await cb();
+      });
       document.getElementById('libraryGrid').addEventListener('click', handleCardClick);
       document.getElementById('libraryList').addEventListener('click', handleCardClick);
 
@@ -1753,6 +2935,49 @@ service cloud.firestore {
         b.addEventListener('click', () => { state.tierType = b.dataset.tierType; renderTierList(); });
       });
       document.getElementById('exportTierPng').addEventListener('click', exportTierListPng);
+      document.getElementById('tierSelectBtn').addEventListener('click', () => openRankPicker('tier'));
+      document.getElementById('eloSelectBtn').addEventListener('click', () => openRankPicker('elo'));
+      document.getElementById('closePicker').addEventListener('click', () => document.getElementById('rankPickerModal').classList.add('hidden'));
+      document.getElementById('cancelPicker').addEventListener('click', () => document.getElementById('rankPickerModal').classList.add('hidden'));
+      document.getElementById('rankPickerModal').addEventListener('click', e => {
+        if (e.target.id === 'rankPickerModal') e.target.classList.add('hidden');
+      });
+      document.getElementById('pickerSearch').addEventListener('input', renderPickerList);
+      document.getElementById('pickerAll').addEventListener('click', () => {
+        if (!state.pickerContext) return;
+        state.pickerDraft = new Set(state.items.filter(i => i.type === state.pickerContext.type).map(i => i.id));
+        renderPickerList();
+      });
+      document.getElementById('pickerDone').addEventListener('click', () => {
+        if (!state.pickerContext) return;
+        state.pickerDraft = new Set(state.items.filter(i => i.type === state.pickerContext.type && i.status === 'completed').map(i => i.id));
+        renderPickerList();
+      });
+      document.getElementById('pickerPlaying').addEventListener('click', () => {
+        if (!state.pickerContext) return;
+        state.pickerDraft = new Set(state.items.filter(i => i.type === state.pickerContext.type && (i.status === 'completed' || i.status === 'playing')).map(i => i.id));
+        renderPickerList();
+      });
+      document.getElementById('pickerNone').addEventListener('click', () => {
+        state.pickerDraft = new Set();
+        renderPickerList();
+      });
+      document.getElementById('applyPicker').addEventListener('click', () => {
+        if (!state.pickerContext) return;
+        const { mode, type } = state.pickerContext;
+        const arr = Array.from(state.pickerDraft);
+        if (mode === 'tier') {
+          state.tierSelected[type] = arr;
+          renderTierList();
+        } else {
+          state.eloSelected[type] = arr;
+          state.eloPair = null;
+          pickEloPair();
+          renderElo();
+        }
+        document.getElementById('rankPickerModal').classList.add('hidden');
+        showToast(`Đã lọc ${arr.length} ${type === 'game' ? 'game' : 'novel'} cho bảng xếp hạng!`, 'ok');
+      });
 
       // Elo
       document.querySelectorAll('.elo-type-pill').forEach(b => {
@@ -1780,6 +3005,7 @@ service cloud.firestore {
         if (e.target.id === 'detailModal') e.target.classList.add('hidden');
       });
       document.getElementById('fType').addEventListener('change', updateModalLabels);
+      document.getElementById('fUseCriteria').addEventListener('change', () => renderCriteriaSliders());
       document.getElementById('fCoverUrl').addEventListener('input', e => updateCoverPreview(e.target.value));
       document.getElementById('fetchCoverBtn').addEventListener('click', fetchAutoCover);
 
@@ -1793,15 +3019,37 @@ service cloud.firestore {
           type: document.getElementById('fType').value,
           status: document.getElementById('fStatus').value,
           tier: document.getElementById('fTier').value,
-          score: document.getElementById('fScore').value === '' ? null : Number(document.getElementById('fScore').value),
+          score: (() => {
+            if (document.getElementById('fUseCriteria').checked) {
+              const obj = {};
+              document.querySelectorAll('#fCriteriaBox input[data-ckey]').forEach(inp => { obj[inp.dataset.ckey] = Number(inp.value); });
+              return computeWeightedScore(document.getElementById('fType').value, obj);
+            }
+            return document.getElementById('fScore').value === '' ? null : Number(document.getElementById('fScore').value);
+          })(),
+          criteria: (() => {
+            if (!document.getElementById('fUseCriteria').checked) return null;
+            const obj = {};
+            document.querySelectorAll('#fCriteriaBox input[data-ckey]').forEach(inp => { obj[inp.dataset.ckey] = Number(inp.value); });
+            return obj;
+          })(),
           progress: document.getElementById('fProgress').value === '' ? null : Number(document.getElementById('fProgress').value),
           tags: document.getElementById('fTags').value.split(',').map(s => s.trim()).filter(Boolean),
           meta: document.getElementById('fMeta').value.trim(),
+          startDate: document.getElementById('fStartDate').value || '',
+          endDate: document.getElementById('fEndDate').value || '',
           completed100: document.getElementById('fCompleted100').checked,
           viSub: document.getElementById('fViSub').checked,
           coverUrl: document.getElementById('fCoverUrl').value.trim(),
           note: document.getElementById('fNote').value.trim(),
           spoiler: document.getElementById('fSpoiler').value.trim(),
+          steamAppId: existing ? (existing.steamAppId || null) : null,
+          storeUrl: existing ? (existing.storeUrl || '') : '',
+          lastPlayed: existing ? (existing.lastPlayed || '') : '',
+          playtimeRecentHours: existing ? (existing.playtimeRecentHours || 0) : 0,
+          achievementUnlocked: existing ? (existing.achievementUnlocked ?? null) : null,
+          achievementTotal: existing ? (existing.achievementTotal ?? null) : null,
+          achievementPct: existing ? (existing.achievementPct ?? null) : null,
           elo: existing ? (existing.elo || 1200) : 1200,
           wins: existing ? (existing.wins || 0) : 0,
           losses: existing ? (existing.losses || 0) : 0
@@ -1827,10 +3075,94 @@ service cloud.firestore {
         showToast('Đã xóa mục khỏi Vault.');
       });
 
+      // Auth & Admin Lock controls
+      document.getElementById('authBtn').addEventListener('click', () => {
+        if (!state.authUser) {
+          state.tab = 'stats';
+          renderAll();
+          signInWithGoogle();
+        } else {
+          state.tab = 'stats';
+          renderAll();
+        }
+      });
+      document.getElementById('authPanelLoginBtn').addEventListener('click', signInWithGoogle);
+      document.getElementById('authPanelLogoutBtn').addEventListener('click', signOutGoogle);
+      document.getElementById('toggleAdminLockBtn').addEventListener('click', () => {
+        const email = (document.getElementById('adminEmailInput').value || state.authUser?.email || '').trim();
+        if (!state.adminLockEnabled && !email) {
+          showToast('Hãy nhập email Google của bạn trước khi bật khóa Admin!', 'err');
+          return;
+        }
+        state.adminEmail = email;
+        state.adminLockEnabled = !state.adminLockEnabled;
+        writeLS(ADMIN_LOCK_KEY, { enabled: state.adminLockEnabled, email: state.adminEmail });
+        applyEditPermissions();
+        renderAll();
+        showToast(state.adminLockEnabled ? `Đã bật khóa Admin cho ${state.adminEmail}` : 'Đã tắt khóa Admin.', 'ok');
+      });
+
+      // Replay controls
+      document.getElementById('replayYearSelect').addEventListener('change', e => {
+        state.replayYear = e.target.value;
+        renderReplay();
+      });
+      document.getElementById('replayTypeSelect').addEventListener('change', e => {
+        state.replayType = e.target.value;
+        renderReplay();
+      });
+      document.getElementById('exportReplayPng').addEventListener('click', exportReplayPng);
+
+      // Radar controls
+      document.querySelectorAll('.radar-type-pill').forEach(b => {
+        b.addEventListener('click', () => { state.radarType = b.dataset.radarType; renderRadar(); });
+      });
+      document.getElementById('btnAddRadar').addEventListener('click', () => openRadarModal(null));
+      document.getElementById('closeRadarModal').addEventListener('click', () => document.getElementById('radarModal').classList.add('hidden'));
+      document.getElementById('cancelRadarModal').addEventListener('click', () => document.getElementById('radarModal').classList.add('hidden'));
+      document.getElementById('radarModal').addEventListener('click', e => {
+        if (e.target.id === 'radarModal') e.target.classList.add('hidden');
+      });
+      document.getElementById('radarForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const id = document.getElementById('rId').value || ('radar-' + Date.now());
+        const existing = state.radarItems.find(x => x.id === id);
+        const obj = {
+          id,
+          title: document.getElementById('rTitle').value.trim(),
+          type: document.getElementById('rType').value,
+          releaseDate: document.getElementById('rReleaseDate').value || '',
+          releaseWindow: document.getElementById('rWindow').value.trim(),
+          hype: Number(document.getElementById('rHype').value) || 4,
+          tag: document.getElementById('rTag').value,
+          platform: document.getElementById('rPlatform').value.trim(),
+          note: document.getElementById('rNote').value.trim()
+        };
+        if (existing) Object.assign(existing, obj);
+        else state.radarItems.unshift(obj);
+        await saveRadarToCloud(obj);
+        document.getElementById('radarModal').classList.add('hidden');
+        renderRadar();
+        showToast(`Đã lưu "${obj.title}" vào Radar!`, 'ok');
+      });
+      document.getElementById('deleteRadarBtn').addEventListener('click', async () => {
+        const id = document.getElementById('rId').value;
+        if (!id) return;
+        state.radarItems = state.radarItems.filter(x => x.id !== id);
+        await deleteRadarFromCloud(id);
+        document.getElementById('radarModal').classList.add('hidden');
+        renderRadar();
+        showToast('Đã xóa khỏi Radar.');
+      });
+
       // Steam sync button (/api/steam on Vercel)
       const steamBtn = document.getElementById('steamSyncBtn');
       if (steamBtn) {
         steamBtn.addEventListener('click', syncFromSteam);
+      }
+      const clearGamesBtn = document.getElementById('clearAllGamesBtn');
+      if (clearGamesBtn) {
+        clearGamesBtn.addEventListener('click', clearAllGames);
       }
 
       // Firebase panel
