@@ -1,0 +1,7 @@
+{
+  "name": "vault-game-novel",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Personal Game & Novel Archive with Tier List, Elo 1v1, Firebase Firestore, Steam Sync & RAWG Cover Search"
+}
